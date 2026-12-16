@@ -872,14 +872,21 @@ class Stream:
 
 
 # ───────────────────────── server preview ─────────────────────────
-def preview_tree(lang: str, tpl: str, games: list[str], builder: bool) -> list[tuple[str, list[tuple[str, str]]]]:
+def preview_tree(lang: str, tpl: str, games: list[str], builder: bool,
+                 custom: dict | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
     """What build_server() in bot.py will create: [(category, [(«#» or «🔊», channel name)])]."""
+    custom = core.clean_custom(custom)
+    own = core.custom_by_cat(tpl, custom)
+
+    def own_rows(cat_key):
+        return [("#" if kind == "text" else "🔊", "⭐ " + clean(core.custom_channel_name(kind, emoji, name)))
+                for kind, emoji, name in own.get(cat_key, [])]
     L = lambda key: clean(core.tt(lang, tpl, key))  # noqa: E731
     cats = []
     if not builder:
         cats.append((f"📊 {L('cat_stats')}", [("🔊", f"👥 {L('stat_members')}: 42"), ("🔊", f"🚀 {L('stat_boosts')}: 3")]))
     info = [("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭")] + ([] if builder else [("commands", "📖")])
-    cats.append((f"📌 {L('cat_info')}", [("#", f"{e}・{L('ch_' + k)}") for k, e in info]))
+    cats.append((f"📌 {L('cat_info')}", [("#", f"{e}・{L('ch_' + k)}") for k, e in info] + own_rows("info")))
     for cat_key, cat_emoji, items in core.LAYOUTS[core.tpl_of(tpl)]:
         rows = []
         for kind, key, emoji, o in items:
@@ -887,16 +894,17 @@ def preview_tree(lang: str, tpl: str, games: list[str], builder: bool) -> list[t
                 continue
             if kind == "topics":
                 for k in games:
-                    rows.append(("#", clean(core.topic_channel(k, lang))))
+                    rows.append(("#", clean(core.topic_channel(k, lang, custom))))
                     if o.get("voice"):
-                        rows.append(("🔊", clean(core.game_label(k, lang))))
+                        rows.append(("🔊", clean(core.game_label(k, lang, custom))))
                 continue
             for n in (range(1, o["n"] + 1) if o.get("n") else [None]):
                 rows.append(("#" if kind == "text" else "🔊", clean(core.channel_name(kind, key, emoji, L, n))))
+        rows += own_rows(cat_key)
         cats.append((clean(f"{cat_emoji} {L('cat_' + cat_key)}"), rows))
-    cats.append((f"🎫 {L('cat_support')}", [("💬" if builder else "#", f"🎫・{L('ch_tickets')}")]))
+    cats.append((f"🎫 {L('cat_support')}", [("💬" if builder else "#", f"🎫・{L('ch_tickets')}")] + own_rows("support")))
     cats.append((f"🛡 {L('cat_staff')}", [("#", f"🔒・{L('ch_admin')}"), ("#", f"📋・{L('ch_logs')}"),
-                                         ("🔊", f"🔒 {L('vc_meeting')}")]))
+                                         ("🔊", f"🔒 {L('vc_meeting')}")] + own_rows("staff")))
     return cats
 
 
@@ -928,11 +936,14 @@ class App(tk.Tk):
         self.server_lang = tk.StringVar(value=plan.get("lang", CONFIG["language"]))
         self.tpl = tk.StringVar(value=core.tpl_of(plan.get("template")))
         # ticks of every server type are kept, so switching the type back and forth loses nothing
-        picked = [k for k in plan.get("games") or [] if k in core.topics_of(self.tpl.get())]
+        # your own topics / names / channels (see core.clean_custom)
+        self.custom = core.clean_custom(plan.get("custom"))
+        picked = [k for k in plan.get("games") or [] if k in core.all_topics(self.tpl.get(), self.custom)]
         self.games = {}
         for kind in TEMPLATES:
             chosen = picked if kind == self.tpl.get() and picked else core.default_topics(kind)
             self.games.update({k: tk.BooleanVar(value=k in chosen) for k in core.topics_of(kind)})
+        self.games.update({k: tk.BooleanVar(value=k in picked or not picked) for k in self.custom["topics"]})
         self.icon_path = tk.StringVar(value=plan.get("icon") or "")
         self.banner_path = tk.StringVar(value=plan.get("banner") or "")
         self.tagline = tk.StringVar(value=plan.get("tagline") or "")
@@ -975,14 +986,15 @@ class App(tk.Tk):
             self.after(300, self.check_token)
 
     # ───────────────────────── look ─────────────────────────
-    def dark_title_bar(self):
+    def dark_title_bar(self, win=None):
         """Windows 10/11: dark window title bar in the colour of the sidebar (instead of the white one)."""
         if os.name != "nt":
             return
+        win = win or self
         try:
             import ctypes
-            self.update_idletasks()
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
+            win.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
             dwm = ctypes.windll.dwmapi
             on = ctypes.c_int(1)
             for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new / old Windows 10 number)
@@ -1481,7 +1493,7 @@ class App(tk.Tk):
         row.columnconfigure((0, 1), weight=1, uniform="half")
         c = self.card(row, "🌍 " + tr("gui_server_lang").rstrip(":："), grid=(0, 0))
         Dropdown(c, LANG_CODES, self.server_lang.get() if self.server_lang.get() in LANGS else CONFIG["language"],
-                 lambda code: (self.server_lang.set(code), self.update_preview(), self.update_art())).pack(fill="x")
+                 lambda code: (self.server_lang.set(code), self.fill_own_channels(), self.update_art())).pack(fill="x")
         name_title, _, name_hint = tr("gui_name").rstrip(":：").partition(" (")
         c = self.card(row, "✏ " + name_title, grid=(0, 1))
         Field(c, self.name).pack(fill="x")
@@ -1500,6 +1512,24 @@ class App(tk.Tk):
         RButton(c.head, tr("gui_all"), lambda: self.set_all_games(True), kind="link", small=True).pack(side="right")
         self.chip_grid = tk.Frame(c, bg=PANEL)
         self.chip_grid.pack(fill="x")
+        self.lbl(c, tr("gui_own_hint"), fg=DIM, size=10, anchor="w").pack(fill="x", pady=(8, 0))
+
+        # ── your own text / voice channels
+        c = self.card(box, "🛠 " + tr("gui_own_channels"), tr("gui_own_channels_hint"))
+        self.own_list = tk.Frame(c, bg=PANEL)
+        self.own_list.pack(fill="x")
+        row = tk.Frame(c, bg=PANEL)
+        row.pack(fill="x", pady=(8, 0))
+        RButton(row, tr("gui_own_text"), lambda: self.add_channel("text"), small=True).pack(side="left")
+        RButton(row, tr("gui_own_voice"), lambda: self.add_channel("voice"), small=True).pack(side="left", padx=8)
+        self.fill_own_channels(preview=False)  # the preview below doesn't exist yet
+
+        # ── your own roles
+        c = self.card(box, "👑 " + tr("gui_own_roles"), tr("gui_own_roles_hint"))
+        self.own_roles = tk.Frame(c, bg=PANEL)
+        self.own_roles.pack(fill="x")
+        RButton(c, tr("gui_own_role_add"), self.add_role, small=True).pack(anchor="w", pady=(8, 0))
+        self.fill_own_roles(preview=False)
 
         c = self.card(box, "🧹 " + tr("gui_channels").rstrip(":："))
         self.wipe_paint = self.option_cards(c, self.wipe, [
@@ -1537,6 +1567,7 @@ class App(tk.Tk):
         def pick(kind):
             if self.tpl.get() != kind:
                 self.tpl.set(kind)
+                self.fill_own_channels(preview=False)  # category names follow the type
                 self.fill_chips()
                 self.update_art()
             paint()
@@ -1695,20 +1726,35 @@ class App(tk.Tk):
             self.tpl_paint()
         set_label(self.topics_title, f"{core.TEMPLATES[tpl]['emoji']} " + core.tt(ui, tpl, "gui_games").rstrip(":："), 12)
         self.chip_paint = []
-        for n, key in enumerate(core.topics_of(tpl)):
+        keys = core.all_topics(tpl, self.custom)
+        for n, key in enumerate(keys):
             self.chip_grid.columnconfigure(n % 4, weight=1, uniform="chip")
             self.chip(self.chip_grid, key).grid(row=n // 4, column=n % 4, sticky="ew", padx=3, pady=3)
+        if len(self.custom["topics"]) < core.MAX_CUSTOM_TOPICS:
+            n = len(keys)
+            self.chip_grid.columnconfigure(n % 4, weight=1, uniform="chip")
+            add = tk.Label(self.chip_grid, text=clean(tr("gui_own_add")), font=(UI, 11, "bold"), pady=8, padx=10,
+                           cursor="hand2", bg=BG, fg=LINK, highlightthickness=1, highlightbackground=EDGE)
+            add.grid(row=n // 4, column=n % 4, sticky="ew", padx=3, pady=3)
+            add.bind("<Button-1>", lambda _e: self.add_topic())
+            add.bind("<Enter>", lambda _e: add.configure(bg=CHIP, highlightbackground=ACCENT))
+            add.bind("<Leave>", lambda _e: add.configure(bg=BG, highlightbackground=EDGE))
         self.paint_chips()
 
     def chip(self, parent, key: str) -> tk.Label:
         var = self.games[key]
         lbl = tk.Label(parent, font=(UI, 11), pady=8, padx=10, cursor="hand2", anchor="w", compound="left")
-        emoji, name = split_emoji(core.game_label(key, CONFIG["language"]))
+        label = core.game_label(key, CONFIG["language"], self.custom)
+        emoji, name = split_emoji(label)
         img = emoji_image(emoji, 20) if emoji else None
         if img:
             lbl.configure(image=img)
         else:
-            name = clean(core.game_label(key, CONFIG["language"]))
+            name = clean(label)
+        if len(name) > 22:
+            name = name[:21] + "…"
+        if key in self.custom["topics"] or key in self.custom["names"]:
+            name = "⭐ " + name
 
         def paint(hover=False):
             on = var.get()
@@ -1718,7 +1764,14 @@ class App(tk.Tk):
         def click(_e):
             var.set(not var.get())
             self.paint_chips()
+
+        def edit(_e, undo=False):
+            if undo:  # a double click also counted as one click → put the tick back
+                var.set(not var.get())
+            self.after(10, lambda: self.edit_topic(key))
         lbl.bind("<Button-1>", click)
+        lbl.bind("<Double-Button-1>", lambda e: edit(e, True))
+        lbl.bind("<Button-3>", edit)
         lbl.bind("<Enter>", lambda _e: paint(True))
         lbl.bind("<Leave>", lambda _e: paint(False))
         self.chip_paint.append(paint)
@@ -1726,18 +1779,18 @@ class App(tk.Tk):
 
     def picked_topics(self) -> list[str]:
         tpl = self.tpl.get()
-        return [k for k in core.topics_of(tpl) if self.games[k].get()] or core.default_topics(tpl)
+        return [k for k in core.all_topics(tpl, self.custom) if self.games[k].get()] or core.default_topics(tpl)
 
     def paint_chips(self):
         for paint in self.chip_paint:
             paint()
-        keys = core.topics_of(self.tpl.get())
+        keys = core.all_topics(self.tpl.get(), self.custom)
         n = sum(self.games[k].get() for k in keys)
         self.games_count.configure(text=tr("gui_selected", n=n, total=len(keys)))
         self.update_preview()
 
     def set_all_games(self, value: bool):
-        for k in core.topics_of(self.tpl.get()):
+        for k in core.all_topics(self.tpl.get(), self.custom):
             self.games[k].set(value)
         self.paint_chips()
 
@@ -1796,11 +1849,11 @@ class App(tk.Tk):
         lang = self.server_lang.get() if self.server_lang.get() in LANGS else "en"
         tpl, games = self.tpl.get(), self.picked_topics()
         role_set = core.roles_of(tpl)
-        tree = preview_tree(lang, tpl, games, self.builder.get())
+        tree = preview_tree(lang, tpl, games, self.builder.get(), self.custom)
         n_text = sum(1 for _c, chs in tree for kind, _n in chs if kind != "🔊")
         n_voice = sum(1 for _c, chs in tree for kind, _n in chs if kind == "🔊")
         self.preview_hint.configure(text=tr("gui_preview_hint", c=len(tree), t=n_text, v=n_voice,
-                                            r=len(role_set) + len(games)))
+                                            r=len(role_set) + len(games) + len(self.custom["roles"])))
         for w in self.preview_body.winfo_children():
             w.destroy()
         cols = [round_corners(tk.Frame(self.preview_body, bg=BG, padx=12, pady=10), 8) for _ in range(3)]
@@ -1811,11 +1864,13 @@ class App(tk.Tk):
         roles = tk.Frame(cols[0], bg=BG)
         roles.pack(fill="x", pady=(0, 8))
         self.lbl(roles, tr("gui_roles").upper(), fg=DIM, size=9, bold=True).pack(anchor="w")
-        for key, emoji, color, _p in reversed(role_set):
-            self.lbl(roles, clean(core.staff_role_name(key, emoji, lang, tpl)), fg=f"#{color:06x}",
-                     size=10).pack(anchor="w")
-        total = sum(len(chs) + 2 for _c, chs in tree) + len(role_set) + 2
-        per_col, col_i, used = total / 3, 0, len(role_set) + 2
+        listed = [(clean(core.staff_role_name(key, emoji, lang, tpl)), color) for key, emoji, color, _p in
+                  reversed(role_set)]
+        listed[-1:-1] = [("⭐ " + clean(f"{e} {n}"), c) for e, n, c in self.custom["roles"]]
+        for text, color in listed:
+            self.lbl(roles, text, fg=f"#{color:06x}", size=10).pack(anchor="w")
+        total = sum(len(chs) + 2 for _c, chs in tree) + len(listed) + 2
+        per_col, col_i, used = total / 3, 0, len(listed) + 2
         for cat, chs in tree:
             size = len(chs) + 2
             if used + size / 2 > per_col and col_i < 2:
@@ -1827,6 +1882,222 @@ class App(tk.Tk):
             for kind, name in chs:
                 mark = {"#": "#", "🔊": "🔊", "💬": "💬"}[kind]
                 self.lbl(f, f"  {mark}  {name}", fg=MUTED, size=10, anchor="w").pack(fill="x")
+
+    # ── your own topics, names and channels ──
+    ROLE_COLORS = [0x8B5CF6, 0xD946EF, 0xF472B6, 0xEF4444, 0xF97316, 0xF59E0B, 0xFACC15, 0x22C55E,
+                   0x10B981, 0x06B6D4, 0x3B82F6, 0x6366F1, 0x99AAB5, 0xFFFFFF]
+
+    def ask_name(self, emoji: str, name: str, extra: str | None = None, cats: list | None = None,
+                 cat: str | None = None, color: int | None = None):
+        """Small dark dialog: emoji + name (+ category tiles / colour swatches).
+        Returns (emoji, name[, category or colour]), «extra» (delete / reset) or None."""
+        dlg = tk.Toplevel(self)
+        dlg.withdraw()
+        dlg.title(clean(tr("gui_dlg_title")))
+        dlg.configure(bg=PANEL)
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        e_var, n_var = tk.StringVar(value=emoji), tk.StringVar(value=name)
+        pick = {"cat": cat, "color": color}
+        result = {"v": None}
+
+        def finish(value):
+            result["v"] = value
+            dlg.destroy()
+
+        def ok():
+            n = " ".join(n_var.get().split())[:40]
+            if not n:
+                return name_f.configure(highlightbackground=ERR)
+            got = (e_var.get().strip()[:8] or emoji, n)
+            if cats:
+                got += (pick["cat"],)
+            elif color is not None:
+                got += (pick["color"],)
+            finish(got)
+
+        body = tk.Frame(dlg, bg=PANEL, padx=20, pady=16)
+        body.pack(fill="both", expand=True)
+        self.lbl(body, tr("gui_dlg_title"), size=13, bold=True, anchor="w").grid(row=0, column=0, columnspan=2,
+                                                                                 sticky="w", pady=(0, 10))
+        self.lbl(body, tr("gui_dlg_emoji"), fg=MUTED, size=10, anchor="w").grid(row=1, column=0, sticky="w")
+        self.lbl(body, tr("gui_dlg_name"), fg=MUTED, size=10, anchor="w").grid(row=1, column=1, sticky="w", padx=(10, 0))
+        emoji_f = Field(body, e_var, on_enter=ok)
+        emoji_f.entry.configure(width=5, justify="center")
+        emoji_f.grid(row=2, column=0, sticky="w")
+        name_f = Field(body, n_var, on_enter=ok)
+        name_f.entry.configure(width=28)
+        name_f.grid(row=2, column=1, sticky="ew", padx=(10, 0))
+        self.lbl(body, tr("gui_dlg_emoji_hint"), fg=DIM, size=9, anchor="w").grid(row=3, column=0, columnspan=2,
+                                                                                  sticky="w", pady=(6, 0))
+        if cats:  # where the channel goes
+            self.lbl(body, tr("gui_dlg_cat"), fg=MUTED, size=10, anchor="w").grid(row=4, column=0, columnspan=2,
+                                                                                 sticky="w", pady=(12, 4))
+            grid = tk.Frame(body, bg=PANEL)
+            grid.grid(row=5, column=0, columnspan=2, sticky="ew")
+            tiles = []
+
+            def paint_cats():
+                for key, tile in tiles:
+                    on = key == pick["cat"]
+                    tile.configure(bg=ACCENT if on else CHIP, fg="white" if on else FG)
+            for n, (key, label) in enumerate(cats):
+                grid.columnconfigure(n % 3, weight=1, uniform="cat")
+                tile = tk.Label(grid, text=clean(label), font=(UI, 10), pady=6, padx=8, cursor="hand2", anchor="w")
+                tile.grid(row=n // 3, column=n % 3, sticky="ew", padx=2, pady=2)
+                tile.bind("<Button-1>", lambda _e, k=key: (pick.update(cat=k), paint_cats()))
+                tiles.append((key, tile))
+            paint_cats()
+        if color is not None:  # role colour
+            self.lbl(body, tr("gui_dlg_color"), fg=MUTED, size=10, anchor="w").grid(row=4, column=0, columnspan=2,
+                                                                                   sticky="w", pady=(12, 4))
+            row = tk.Frame(body, bg=PANEL)
+            row.grid(row=5, column=0, columnspan=2, sticky="w")
+            dots = []
+
+            def paint_dots():
+                for c, dot in dots:
+                    dot.configure(highlightbackground="white" if c == pick["color"] else PANEL)
+            for c in self.ROLE_COLORS:
+                dot = tk.Frame(row, bg=f"#{c:06x}", width=24, height=24, cursor="hand2", highlightthickness=2)
+                dot.pack(side="left", padx=2)
+                dot.bind("<Button-1>", lambda _e, c=c: (pick.update(color=c), paint_dots()))
+                dots.append((c, dot))
+            paint_dots()
+        btns = tk.Frame(body, bg=PANEL)
+        btns.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+        RButton(btns, tr("gui_dlg_ok"), ok, kind="primary", small=True).pack(side="right")
+        RButton(btns, tr("gui_dlg_cancel"), dlg.destroy, kind="ghost", small=True).pack(side="right", padx=8)
+        if extra:
+            RButton(btns, tr("gui_dlg_" + extra), lambda: finish(extra), kind="danger" if extra == "delete"
+                    else "secondary", small=True).pack(side="left")
+        dlg.bind("<Escape>", lambda _e: dlg.destroy())
+        dlg.update_idletasks()
+        w, h = dlg.winfo_reqwidth(), dlg.winfo_reqheight()
+        dlg.geometry(f"+{self.winfo_rootx() + (self.winfo_width() - w) // 2}"
+                     f"+{self.winfo_rooty() + (self.winfo_height() - h) // 3}")
+        dlg.deiconify()
+        self.dark_title_bar(dlg)
+        dlg.grab_set()
+        name_f.entry.focus_set()
+        name_f.entry.select_range(0, "end")
+        self.wait_window(dlg)
+        return result["v"]
+
+    def add_topic(self):
+        if len(self.custom["topics"]) >= core.MAX_CUSTOM_TOPICS:
+            return self.toast(tr("gui_own_limit", n=core.MAX_CUSTOM_TOPICS), ERR)
+        got = self.ask_name("⭐", "")
+        if not got:
+            return
+        n = 1
+        while f"my{n}" in self.custom["topics"]:
+            n += 1
+        key = f"my{n}"
+        self.custom["topics"][key] = list(got)
+        self.games[key] = tk.BooleanVar(value=True)
+        self.fill_chips()
+
+    def edit_topic(self, key: str):
+        ui = CONFIG["language"]
+        own = key in self.custom["topics"]
+        emoji, name, _c = core.topic_meta(key, self.custom)
+        got = self.ask_name(emoji, name or core.game_name(key, ui, self.custom),
+                            "delete" if own else "reset" if key in self.custom["names"] else None)
+        if got is None:
+            return
+        if got == "delete":
+            self.custom["topics"].pop(key, None)
+            self.games.pop(key, None)
+        elif got == "reset":
+            self.custom["names"].pop(key, None)
+        elif own:
+            self.custom["topics"][key] = list(got)
+        elif tuple(got) != (core.TOPICS[key][0], core.game_name(key, ui)):
+            self.custom["names"][key] = list(got)
+        else:
+            self.custom["names"].pop(key, None)
+        self.fill_chips()
+
+    def cat_choices(self) -> list[tuple[str, str]]:
+        """Categories of the chosen server type, named in the server language: [(key, «📌 Information»)]."""
+        lang = self.server_lang.get() if self.server_lang.get() in LANGS else "en"
+        tpl = self.tpl.get()
+        return [(k, f"{e} {core.tt(lang, tpl, 'cat_' + k)}") for k, e in core.custom_cats(tpl)]
+
+    def add_channel(self, kind: str):
+        if len(self.custom["channels"]) >= core.MAX_CUSTOM_CHANNELS:
+            return self.toast(tr("gui_own_limit", n=core.MAX_CUSTOM_CHANNELS), ERR)
+        got = self.ask_name("💬" if kind == "text" else "🔊", "", cats=self.cat_choices(),
+                            cat=core.custom_home(self.tpl.get(), kind))
+        if got:
+            self.custom["channels"].append([kind, *got])
+            self.fill_own_channels()
+
+    def edit_channel(self, n: int):
+        kind, emoji, name, cat = self.custom["channels"][n]
+        got = self.ask_name(emoji, name, "delete", cats=self.cat_choices(),
+                            cat=core.custom_home(self.tpl.get(), kind, cat))
+        if got == "delete":
+            self.custom["channels"].pop(n)
+        elif got:
+            self.custom["channels"][n] = [kind, *got]
+        self.fill_own_channels()
+
+    # roles
+    def add_role(self):
+        if len(self.custom["roles"]) >= core.MAX_CUSTOM_ROLES:
+            return self.toast(tr("gui_own_limit", n=core.MAX_CUSTOM_ROLES), ERR)
+        got = self.ask_name("⭐", "", color=self.ROLE_COLORS[len(self.custom["roles"]) % len(self.ROLE_COLORS)])
+        if got:
+            self.custom["roles"].append(list(got))
+            self.fill_own_roles()
+
+    def edit_role(self, n: int):
+        emoji, name, color = self.custom["roles"][n]
+        got = self.ask_name(emoji, name, "delete", color=color)
+        if got == "delete":
+            self.custom["roles"].pop(n)
+        elif got:
+            self.custom["roles"][n] = list(got)
+        self.fill_own_roles()
+
+    def fill_own_roles(self, preview: bool = True):
+        for w in self.own_roles.winfo_children():
+            w.destroy()
+        if not self.custom["roles"]:
+            self.lbl(self.own_roles, tr("gui_own_roles_empty"), fg=DIM, size=10, anchor="w").pack(fill="x")
+        for n, (emoji, name, color) in enumerate(self.custom["roles"]):
+            row = tk.Frame(self.own_roles, bg=BG, padx=10, pady=5)
+            row.pack(fill="x", pady=2)
+            tk.Frame(row, bg=f"#{color:06x}", width=12, height=12).pack(side="left", padx=(0, 4))
+            self.lbl(row, clean(f"{emoji} {name}"), fg=f"#{color:06x}", size=11, anchor="w").pack(
+                side="left", padx=6, fill="x", expand=True)
+            RButton(row, "🗑️", lambda n=n: (self.custom["roles"].pop(n), self.fill_own_roles()),
+                    kind="ghost", small=True).pack(side="right")
+            RButton(row, "✏️", lambda n=n: self.edit_role(n), kind="ghost", small=True).pack(side="right", padx=4)
+        if preview:
+            self.update_preview()
+
+    def fill_own_channels(self, preview: bool = True):
+        for w in self.own_list.winfo_children():
+            w.destroy()
+        if not self.custom["channels"]:
+            self.lbl(self.own_list, tr("gui_own_empty"), fg=DIM, size=10, anchor="w").pack(fill="x")
+        cats = dict(self.cat_choices())
+        for n, (kind, emoji, name, cat) in enumerate(self.custom["channels"]):
+            row = tk.Frame(self.own_list, bg=BG, padx=10, pady=5)
+            row.pack(fill="x", pady=2)
+            self.lbl(row, "#" if kind == "text" else "🔊", fg=DIM, size=11).pack(side="left")
+            self.lbl(row, clean(core.custom_channel_name(kind, emoji, name)), size=11,
+                     anchor="w").pack(side="left", padx=8)
+            self.lbl(row, "→ " + clean(cats[core.custom_home(self.tpl.get(), kind, cat)]), fg=DIM, size=10,
+                     anchor="w").pack(side="left", fill="x", expand=True)
+            RButton(row, "🗑️", lambda n=n: (self.custom["channels"].pop(n), self.fill_own_channels()),
+                    kind="ghost", small=True).pack(side="right")
+            RButton(row, "✏️", lambda n=n: self.edit_channel(n), kind="ghost", small=True).pack(side="right", padx=4)
+        if preview:
+            self.update_preview()
 
     def toggle_design(self):
         if self.auto.get():
@@ -1848,7 +2119,8 @@ class App(tk.Tk):
                                     "name": self.name.get().strip()[:100] or None,
                                     "wipe": self.wipe.get(), "builder": self.builder.get(),
                                     "icon": self.icon_path.get() or None, "banner": self.banner_path.get() or None,
-                                    "tagline": self.tagline.get().strip()[:80] or None}
+                                    "tagline": self.tagline.get().strip()[:80] or None,
+                                    "custom": self.custom}
             msg = tr("gui_saved")
         else:
             CONFIG.pop("auto_setup", None)

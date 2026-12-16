@@ -35,7 +35,7 @@ except ImportError:
     art = None
 
 __author__ = "iceroot404"
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 CREDIT = "DS GameZone · made by iceroot404"
 
 for stream in (sys.stdout, sys.stderr):
@@ -294,12 +294,104 @@ def gtpl(guild_id) -> str:
     return tpl_of(gdata(guild_id).get("template"))
 
 
-def game_name(key: str, lang: str) -> str:
-    return TOPICS[key][1] or t(lang, "topic_" + key)
+# ── your own topics, names and channels (set before the build, kept per server in «custom») ──
+# custom = {"topics": {"my1": [emoji, name]}, "names": {"cs2": [emoji, name]},
+#           "channels": [[kind, emoji, name, category]], "roles": [[emoji, name, colour]]}
+MAX_CUSTOM_TOPICS = 8  # 17 games + 8 = 25: the most a Discord menu / button panel can hold
+MAX_CUSTOM_CHANNELS = 20
+MAX_CUSTOM_ROLES = 10
 
 
-def game_label(key: str, lang: str) -> str:
-    return f"{TOPICS[key][0]} {game_name(key, lang)}"
+def clean_custom(c) -> dict:
+    """Checks a «custom» dict (it comes from a file the user can edit) and drops anything broken."""
+    out = {"topics": {}, "names": {}, "channels": [], "roles": []}
+    if not isinstance(c, dict):
+        return out
+
+    def pair(v, default):
+        if isinstance(v, str):
+            v = [default, v]
+        if not (isinstance(v, (list, tuple)) and len(v) == 2):
+            return None
+        emoji, name = (str(x or "").strip() for x in v)
+        name = re.sub(r"\s+", " ", name)[:40]
+        return [emoji[:8] or default, name] if name else None
+
+    for k, v in list((c.get("topics") or {}).items())[:MAX_CUSTOM_TOPICS]:
+        if re.fullmatch(r"my[0-9]{1,3}", str(k)) and (v := pair(v, "⭐")):
+            out["topics"][k] = v
+    for k, v in (c.get("names") or {}).items():
+        if k in TOPICS and (v := pair(v, TOPICS[k][0])):
+            out["names"][k] = v
+    for ch in (c.get("channels") or [])[:MAX_CUSTOM_CHANNELS]:
+        if isinstance(ch, (list, tuple)) and len(ch) in (3, 4) and ch[0] in ("text", "voice"):
+            if v := pair(ch[1:3], "💬" if ch[0] == "text" else "🔊"):
+                cat = ch[3] if len(ch) == 4 and isinstance(ch[3], str) and re.fullmatch(r"[a-z]{1,20}", ch[3]) else ""
+                out["channels"].append([ch[0], *v, cat])
+    for r in (c.get("roles") or [])[:MAX_CUSTOM_ROLES]:
+        if isinstance(r, (list, tuple)) and len(r) == 3 and (v := pair(r[:2], "⭐")):
+            color = r[2] if isinstance(r[2], int) and 0 <= r[2] <= 0xFFFFFF else ACCENT
+            out["roles"].append([*v, color])
+    return out
+
+
+CAT_EMOJI = {"info": "📌", "support": "🎫", "staff": "🛡️"}
+
+
+def custom_cats(tpl: str) -> list[tuple[str, str]]:
+    """Categories your own channels can go to: [(key, emoji)] in the order they appear on the server."""
+    layout = [(k, e) for k, e, _items in LAYOUTS[tpl_of(tpl)]]
+    return [("info", "📌"), *layout, ("support", "🎫"), ("staff", "🛡️")]
+
+
+def custom_home(tpl: str, kind: str, cat: str = "") -> str:
+    """Category of your own channel; without a choice: text → the chat category, voice → the voice one."""
+    keys = [k for k, _e in custom_cats(tpl)]
+    if cat in keys:
+        return cat
+    layout = [k for k, _e, _i in LAYOUTS[tpl_of(tpl)]]
+    if kind == "voice":
+        return "voice" if "voice" in layout else layout[0]
+    return next((k for k in layout if k in ("chat", "hub")), layout[0])
+
+
+def custom_by_cat(tpl: str, custom: dict) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for kind, emoji, name, *cat in custom.get("channels", []):
+        out.setdefault(custom_home(tpl, kind, cat[0] if cat else ""), []).append((kind, emoji, name))
+    return out
+
+
+def gcustom(guild_id) -> dict:
+    return gdata(guild_id).get("custom") or {}
+
+
+CUSTOM_COLORS = [0x8B5CF6, 0xD946EF, 0x06B6D4, 0xF59E0B, 0x22C55E, 0xEF4444, 0x3B82F6, 0xF472B6]
+
+
+def topic_meta(key: str, custom: dict | None = None) -> tuple[str, str | None, int]:
+    """(emoji, name or None = translated, role colour) — your own name / topic wins over the built-in one."""
+    custom = custom or {}
+    if key in custom.get("topics", {}):
+        emoji, name = custom["topics"][key]
+        return emoji, name, CUSTOM_COLORS[int(re.sub(r"\D", "", key) or 0) % len(CUSTOM_COLORS)]
+    emoji, name, color = TOPICS.get(key, ("🎮", key, ACCENT))
+    if key in custom.get("names", {}):
+        emoji, name = custom["names"][key]
+    return emoji, name, color
+
+
+def all_topics(tpl: str, custom: dict | None = None) -> list[str]:
+    """Topics of a server type + your own ones."""
+    return list(topics_of(tpl)) + list((custom or {}).get("topics", {}))
+
+
+def game_name(key: str, lang: str, custom: dict | None = None) -> str:
+    return topic_meta(key, custom)[1] or t(lang, "topic_" + key)
+
+
+def game_label(key: str, lang: str, custom: dict | None = None) -> str:
+    return f"{topic_meta(key, custom)[0]} {game_name(key, lang, custom)}"
 
 
 def staff_role_name(key: str, emoji: str, lang: str, tpl: str = "gaming") -> str:
@@ -361,8 +453,12 @@ def channel_name(kind: str, key: str, emoji: str, L, n: int | None = None) -> st
     return f"{emoji} {L('vc_' + key)}" + (f" #{n}" if n else "")
 
 
-def topic_channel(key: str, lang: str) -> str:
-    return f"{TOPICS[key][0]}・{game_name(key, lang).lower().replace(' ', '-')}"
+def topic_channel(key: str, lang: str, custom: dict | None = None) -> str:
+    return f"{topic_meta(key, custom)[0]}・{game_name(key, lang, custom).lower().replace(' ', '-')}"
+
+
+def custom_channel_name(kind: str, emoji: str, name: str) -> str:
+    return f"{emoji}・{name.lower().replace(' ', '-')}" if kind == "text" else f"{emoji} {name}"
 
 
 def footer(e: discord.Embed, guild: discord.Guild, credit: bool = False) -> discord.Embed:
@@ -396,7 +492,7 @@ def rules_embed(guild, lang, tpl: str = "gaming") -> discord.Embed:
 
 
 def roles_embed(guild, lang, games, tpl: str = "gaming") -> discord.Embed:
-    lines = "\n".join(f"> {game_label(k, lang)}" for k in games)
+    lines = "\n".join(f"> {game_label(k, lang, gcustom(guild.id))}" for k in games)
     e = discord.Embed(title=tt(lang, tpl, "roles_title"),
                       description=tt(lang, tpl, "roles_desc") + "\n\n" + lines, color=ACCENT)
     return footer(e, guild)
@@ -404,9 +500,9 @@ def roles_embed(guild, lang, games, tpl: str = "gaming") -> discord.Embed:
 
 # ─────────────────────────── PERSISTENT BUTTONS ───────────────────────────
 class GameRoleButton(ui.DynamicItem[ui.Button], template=r"gz:role:(?P<key>[a-z0-9]+)"):
-    def __init__(self, key: str, lang: str = "en"):
-        label = game_name(key, lang) if key in TOPICS else key
-        emoji = TOPICS[key][0] if key in TOPICS else None
+    def __init__(self, key: str, lang: str = "en", custom: dict | None = None):
+        label = game_name(key, lang, custom)[:80]
+        emoji = topic_meta(key, custom)[0] if key in TOPICS or key in (custom or {}).get("topics", {}) else None
         super().__init__(ui.Button(label=label, emoji=emoji, style=discord.ButtonStyle.secondary,
                                    custom_id=f"gz:role:{key}"))
         self.key = key
@@ -509,6 +605,7 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
     Returns the support channel."""
     everyone = guild.default_role
     lang = getattr(L, "lang", "en")
+    custom = gcustom(guild.id)
 
     # 1) Community
     try:
@@ -550,8 +647,9 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
         pick = discord.OnboardingPrompt(
             type=discord.OnboardingPromptType.multiple_choice, title=L("ob_games_title")[:100],
             single_select=False, required=False, in_onboarding=True,
-            options=[discord.OnboardingPromptOption(title=game_name(k, lang)[:50],
-                                                    roles=[game_roles[k]], **em(TOPICS[k][0])) for k in games])
+            options=[discord.OnboardingPromptOption(title=game_name(k, lang, custom)[:50],
+                                                    roles=[game_roles[k]], **em(topic_meta(k, custom)[0]))
+                     for k in games])
         return [rules, pick]
 
     error = None
@@ -584,14 +682,15 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
 async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_all: bool,
                        new_name: str | None, progress=None, builder: bool = False, tpl: str = "gaming",
                        icon: bytes | None = None, banner: bytes | None = None,
-                       tagline: str | None = None) -> discord.TextChannel:
+                       tagline: str | None = None, custom: dict | None = None) -> discord.TextChannel:
     """tpl — server type (TEMPLATES): its roles, channels and texts.
     icon / banner — your own pictures (PNG bytes); without them the bot draws them itself.
     builder=True → «Builder» mode: nothing on the server needs the bot afterwards. Buttons are replaced
     by Discord's own features (Community, Onboarding, Welcome Screen, a forum for support), so the bot
     can leave the server and everything keeps working."""
     tpl = tpl_of(tpl)
-    games = [k for k in games if k in topics_of(tpl)] or default_topics(tpl)
+    custom = clean_custom(custom)  # your own topics, names and channels
+    games = [k for k in games if k in all_topics(tpl, custom)] or default_topics(tpl)
     d = gdata(guild.id)
     me, everyone = guild.me, guild.default_role
 
@@ -621,7 +720,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     created: list[int] = []
     channels: dict[str, int] = {}
     d.update(lang=lang, games=games, created=created, channels=channels, rooms=[], built_by=me.id, builder=builder,
-             template=tpl)
+             template=tpl, custom=custom)
 
     # 2 ── roles (existing ones are reused, so members keep them)
     await step("step_roles")
@@ -643,7 +742,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         return role
 
     # roles of topics that were unticked, or of another server type, are removed
-    keep = {"game:" + k for k in games} | {k for k, *_ in role_set}
+    keep = {"game:" + k for k in games} | {k for k, *_ in role_set} | {f"own:{n}" for n in range(len(custom["roles"]))}
     for key in [k for k in roles_map if k not in keep]:
         r = guild.get_role(roles_map.pop(key))
         if r and r < me.top_role and not r.managed:
@@ -651,12 +750,17 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
                 await r.delete(reason="DS GameZone: no longer used")
             except discord.HTTPException:
                 pass
-    game_roles = {k: await upsert_role("game:" + k, game_label(k, lang), TOPICS[k][2],
+    game_roles = {k: await upsert_role("game:" + k, game_label(k, lang, custom)[:100], topic_meta(k, custom)[2],
                                        discord.Permissions.none(), False) for k in games}
     staff = {k: await upsert_role(k, staff_role_name(k, e, lang, tpl), c, p, True) for k, e, c, p in role_set}
+    taken = {r.name for r in (*staff.values(), *game_roles.values())}
+    own_roles = [await upsert_role(f"own:{n}", f"{e} {name}"[:100], c, discord.Permissions.none(), True)
+                 for n, (e, name, c) in enumerate(custom["roles"]) if f"{e} {name}"[:100] not in taken]
 
     await asyncio.sleep(1)  # let the role cache catch up
-    order = [staff[k] for k, *_ in reversed(role_set)] + [game_roles[k] for k in games]
+    order = [staff[k] for k, *_ in reversed(role_set)]
+    order[-1:-1] = own_roles  # your own roles sit right above the members' role
+    order += [game_roles[k] for k in games]
     top = me.top_role.position
     if top - len(order) >= 1:
         try:
@@ -726,19 +830,30 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         info.append(("commands", "📖"))
     for key, emoji in info:
         public.append(await make(cat, "text", key, emoji, {"save": key}))
+    own = custom_by_cat(tpl, custom)  # your own channels, by category
+
+    async def make_own(cat, cat_key):
+        for kind, emoji, name in own.get(cat_key, []):
+            ch = await make(cat, kind, "own", "", name=custom_channel_name(kind, emoji, name)[:100])
+            if kind == "text" and cat_key not in ("staff", "support"):
+                public.append(ch)
+    await make_own(cat, "info")
 
     for cat_key, cat_emoji, items in LAYOUTS[tpl]:
         cat = await category(cat_key, cat_emoji)
-        for kind, key, emoji, o in items:
+        for kind, key, emoji, o in items + [("own", cat_key, "", {})]:
+            if kind == "own":  # your own channels at the end of the category
+                await make_own(cat, cat_key)
+                continue
             if o.get("bot") and builder:
                 continue
             if kind == "topics":  # private rooms: only members with the topic's role see them
                 for k in games:
                     ow = {everyone: PO(view_channel=False), game_roles[k]: PO(view_channel=True),
                           mod: PO(view_channel=True), me: PO(view_channel=True)}
-                    await make(cat, "text", "topic:" + k, "", name=topic_channel(k, lang), overwrites=ow)
+                    await make(cat, "text", "topic:" + k, "", name=topic_channel(k, lang, custom)[:100], overwrites=ow)
                     if o.get("voice"):
-                        await make(cat, "voice", "topic:" + k, "", name=game_label(k, lang), overwrites=ow,
+                        await make(cat, "voice", "topic:" + k, "", name=game_label(k, lang, custom)[:100], overwrites=ow,
                                    user_limit=5)
                 continue
             for n in (range(1, o["n"] + 1) if o.get("n") else [None]):
@@ -750,11 +865,13 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     channels["support_cat"] = cat.id
     support_cat = cat
     ch_tickets = None if builder else await make(cat, "text", "tickets", "🎫", {"save": "tickets"})
+    await make_own(cat, "support")
 
     cat = await category("staff", "🛡️", staff_only)
     await make(cat, "text", "admin", "🔒")
     await make(cat, "text", "logs", "📋", {"save": "logs"})
     await make(cat, "voice", "meeting", "🔒")
+    await make_own(cat, "staff")
 
     # 4 ── server settings, logo, banner, messages
     await step("step_messages")
@@ -802,7 +919,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     if builder:  # no buttons: everything below works without the bot
         await ch_rules.send(embed=rules_embed(guild, lang, tpl))
         roles_e = roles_embed(guild, lang, games, tpl)
-        roles_e.description = L("b_roles_desc") + "\n\n" + "\n".join(f"> {game_label(k, lang)}" for k in games)
+        roles_e.description = L("b_roles_desc") + "\n\n" + "\n".join(f"> {game_label(k, lang, custom)}" for k in games)
         await ch_roles.send(embed=roles_e)
         news = discord.Embed(title=L("news_title"), description=L("b_news_desc"), color=GREEN)
         await ch_news.send(embed=footer(news, guild, credit=True))
@@ -810,7 +927,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         await ch_rules.send(embed=rules_embed(guild, lang, tpl), view=AcceptView(lang))
         view = ui.View(timeout=None)
         for k in games:
-            view.add_item(GameRoleButton(k, lang))
+            view.add_item(GameRoleButton(k, lang, custom))
         await ch_roles.send(embed=roles_embed(guild, lang, games, tpl), view=view)
         news = discord.Embed(title=L("news_title"), description=L("news_desc"), color=GREEN)
         await ch_news.send(embed=footer(news, guild, credit=True))
@@ -859,7 +976,8 @@ class SetupView(ui.View):
         d = gdata(guild.id)
         self.user_id, self.guild, self.lang = user_id, guild, lang
         self.tpl = tpl_of(d.get("template"))
-        self.games = [g for g in d.get("games", []) if g in topics_of(self.tpl)] or default_topics(self.tpl)
+        self.custom = d.get("custom") or {}
+        self.games = [g for g in d.get("games", []) if g in all_topics(self.tpl, self.custom)] or default_topics(self.tpl)
         self.wipe = False
         self.builder = False
         self.name = guild.name
@@ -879,13 +997,13 @@ class SetupView(ui.View):
         e.add_field(name=self.L("setup_field_bot"),
                     value=("🏗️ " + self.L("bot_builder")) if self.builder else ("🤖 " + self.L("bot_stay")))
         e.add_field(name=self.L("setup_field_games") + f" ({len(self.games)})",
-                    value=", ".join(game_label(k, self.lang) for k in self.games), inline=False)
+                    value=", ".join(game_label(k, self.lang, self.custom) for k in self.games)[:1024], inline=False)
         e.set_footer(text=CREDIT)
         return e
 
     def render(self):
         self.clear_items()
-        topics = topics_of(self.tpl)
+        topics = all_topics(self.tpl, self.custom)[:25]
         tpl_sel = ui.Select(row=0, options=[
             discord.SelectOption(label=t(self.lang, "tpl_" + k), value=k, emoji=v["emoji"],
                                  description=t(self.lang, f"tpl_{k}_desc")[:100], default=k == self.tpl)
@@ -894,8 +1012,9 @@ class SetupView(ui.View):
             discord.SelectOption(label=LANGS[c]["_name"], value=c, emoji=LANGS[c]["_flag"], default=c == self.lang)
             for c in LANG_CODES])
         games_sel = ui.Select(placeholder=self.L("setup_games_ph"), row=2, min_values=1, max_values=len(topics),
-                              options=[discord.SelectOption(label=game_name(k, self.lang), value=k,
-                                                            emoji=topics[k][0], default=k in self.games)
+                              options=[discord.SelectOption(label=game_name(k, self.lang, self.custom)[:100], value=k,
+                                                            emoji=topic_meta(k, self.custom)[0] or None,
+                                                            default=k in self.games)
                                        for k in topics])
         bot_sel = ui.Select(row=3, options=[
             discord.SelectOption(label=self.L("bot_stay"), description=self.L("bot_stay_desc"),
@@ -962,7 +1081,7 @@ class SetupView(ui.View):
 
         try:
             welcome = await build_server(self.guild, self.lang, self.games, self.wipe, self.name, progress,
-                                         builder=self.builder, tpl=self.tpl)
+                                         builder=self.builder, tpl=self.tpl, custom=self.custom)
             result = self.status(self.L("setup_done_builder" if self.builder else "setup_done",
                                         channel=welcome.mention), GREEN)
         except discord.Forbidden:
@@ -1175,7 +1294,7 @@ def giveaway_embed(lang: str, g: dict, winners: list[int] | None = None) -> disc
 async def end_giveaway(guild: discord.Guild, msg_id: str, g: dict):
     """Picks random winners among everyone who reacted with 🎉 and announces them."""
     lang = glang(guild.id)
-    ch = guild.get_channel(g["ch"])
+    ch = guild.get_channel_or_thread(g["ch"])
     if not ch:
         return
     try:
@@ -1215,8 +1334,10 @@ def register_commands(tree: app_commands.CommandTree):
     async def lfg(i: discord.Interaction, game: str, players: app_commands.Range[int, 1, 10] = 1,
                   comment: str | None = None):
         lang = glang(i.guild_id)
-        role = get_role(i.guild, "game:" + game) if game in TOPICS else None
-        title = game_label(game, lang) if game in TOPICS else game[:80]
+        custom = gcustom(i.guild_id)
+        known = game in TOPICS or game in custom.get("topics", {})
+        role = get_role(i.guild, "game:" + game) if known else None
+        title = game_label(game, lang, custom) if known else game[:80]
         e = discord.Embed(title=t(lang, "lfg_title", game=title), color=role.colour if role else ACCENT,
                           timestamp=discord.utils.utcnow())
         e.set_author(name=i.user.display_name, icon_url=i.user.display_avatar.url)
@@ -1233,9 +1354,11 @@ def register_commands(tree: app_commands.CommandTree):
     @lfg.autocomplete("game")
     async def lfg_games(i: discord.Interaction, current: str):
         lang = glang(i.guild_id)
-        keys = gdata(i.guild_id).get("games") or list(topics_of(gtpl(i.guild_id)))
-        return [app_commands.Choice(name=game_label(k, lang), value=k) for k in keys if k in TOPICS
-                if current.lower() in game_name(k, lang).lower()][:25]
+        custom = gcustom(i.guild_id)
+        keys = gdata(i.guild_id).get("games") or all_topics(gtpl(i.guild_id), custom)
+        return [app_commands.Choice(name=game_label(k, lang, custom)[:100], value=k) for k in keys
+                if (k in TOPICS or k in custom.get("topics", {}))
+                and current.lower() in game_name(k, lang, custom).lower()][:25]
 
     @tree.command(name="poll", description=_("📊 Create a poll", key="cmd_poll"))
     @app_commands.guild_only()
@@ -1563,6 +1686,9 @@ def register_commands(tree: app_commands.CommandTree):
                      text: app_commands.Range[str, 1, 300]):
         lang = glang(i.guild_id)
         at = int(time.time()) + minutes * 60
+        mine = [r for r in gdata(i.guild_id).get("reminders", []) if r["user"] == i.user.id]
+        if len(mine) >= 10:
+            return await i.response.send_message(t(lang, "rem_limit", n=10), ephemeral=True)
         gdata(i.guild_id).setdefault("reminders", []).append(
             {"user": i.user.id, "ch": i.channel_id, "at": at, "text": text})
         save_data()
@@ -1599,7 +1725,10 @@ def register_commands(tree: app_commands.CommandTree):
              "host": i.user.id}
         await i.response.send_message(embed=footer(giveaway_embed(lang, g), i.guild))
         msg = await i.original_response()
-        await msg.add_reaction("🎉")
+        try:
+            await msg.add_reaction("🎉")
+        except discord.HTTPException:
+            pass  # members can still add 🎉 themselves
         gdata(i.guild_id).setdefault("giveaways", {})[str(msg.id)] = g
         save_data()
 
@@ -1642,34 +1771,40 @@ class DSGameZoneBot(discord.Client):
         """Every 10 s: ends giveaways and sends reminders whose time has come (also after a restart)."""
         await self.wait_until_ready()
         while not self.is_closed():
-            now = time.time()
-            for gid, d in list(DATA.items()):
-                guild = self.get_guild(int(gid)) if gid.isdigit() else None
-                if guild is None:
-                    continue
-                changed = False
-                for msg_id, g in list(d.get("giveaways", {}).items()):
-                    if g["end"] <= now:
-                        d["giveaways"].pop(msg_id, None)
-                        changed = True
-                        await end_giveaway(guild, msg_id, g)
-                due = [r for r in d.get("reminders", []) if r["at"] <= now]
-                if due:
-                    d["reminders"] = [r for r in d["reminders"] if r["at"] > now]
-                    changed = True
-                    for r in due:
-                        text = t(glang(guild.id), "rem_ping", user=f"<@{r['user']}>", text=r["text"])
-                        ch = guild.get_channel(r["ch"])
-                        try:
-                            if ch:
-                                await ch.send(text, allowed_mentions=discord.AllowedMentions(users=True))
-                            else:
-                                await (await self.fetch_user(r["user"])).send(text)
-                        except discord.HTTPException:
-                            pass
-                if changed:
-                    save_data()
+            try:
+                await self.timers_tick()
+            except Exception:  # noqa: BLE001  — one bad entry must never stop giveaways / reminders for good
+                traceback.print_exc()
             await asyncio.sleep(10)
+
+    async def timers_tick(self):
+        now = time.time()
+        for gid, d in list(DATA.items()):
+            guild = self.get_guild(int(gid)) if gid.isdigit() else None
+            if guild is None:
+                continue
+            changed = False
+            for msg_id, g in list(d.get("giveaways", {}).items()):
+                if g["end"] <= now:
+                    d["giveaways"].pop(msg_id, None)
+                    changed = True
+                    await end_giveaway(guild, msg_id, g)
+            due = [r for r in d.get("reminders", []) if r["at"] <= now]
+            if due:
+                d["reminders"] = [r for r in d["reminders"] if r["at"] > now]
+                changed = True
+                for r in due:
+                    text = t(glang(guild.id), "rem_ping", user=f"<@{r['user']}>", text=r["text"])
+                    ch = guild.get_channel_or_thread(r["ch"])
+                    try:
+                        if ch:
+                            await ch.send(text, allowed_mentions=discord.AllowedMentions(users=True))
+                        else:
+                            await (await self.fetch_user(r["user"])).send(text)
+                    except discord.HTTPException:
+                        pass
+            if changed:
+                save_data()
 
     def invite_url(self, only_home: bool = True) -> str:
         """only_home=True → link locked to your server; False → a link you can share with anyone."""
@@ -1729,7 +1864,7 @@ class DSGameZoneBot(discord.Client):
                 return False
             print(con("con_auto_new_bot"))
             plan = {"lang": d.get("lang", CONFIG.get("language", "en")), "template": d.get("template"),
-                    "games": d.get("games", DEFAULT_GAMES), "name": None, "wipe": False}
+                    "games": d.get("games", DEFAULT_GAMES), "name": None, "wipe": False, "custom": d.get("custom")}
         if guild.id in BUILDING:
             return True
         me = guild.me
@@ -1753,7 +1888,8 @@ class DSGameZoneBot(discord.Client):
             builder = bool(plan.get("builder"))
             await build_server(guild, lang, plan.get("games") or [], bool(plan.get("wipe")), plan.get("name"),
                                builder=builder, tpl=tpl, icon=read_picture(plan.get("icon")),
-                               banner=read_picture(plan.get("banner")), tagline=plan.get("tagline") or None)
+                               banner=read_picture(plan.get("banner")), tagline=plan.get("tagline") or None,
+                               custom=plan.get("custom"))
             CONFIG.pop("auto_setup", None)
             save_json(CONFIG_PATH, CONFIG)
             if builder:

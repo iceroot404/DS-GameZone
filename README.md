@@ -128,6 +128,17 @@ On the **Design** tab press **Choose…** and pick your picture (PNG, JPG, GIF, 
 - The **logo** becomes the server icon.
 - The **banner** is shown in the welcome message. With boost level 2 it also becomes the banner above the channel list.
 
+### ⭐ Your own games, channels and roles
+
+Make the server yours before it is built — all on the **Design** tab, and the preview shows the result at once:
+
+- **➕ Add your own** — a game (or topic) that isn't in the list: type a name and an emoji. It gets its own role, button and private room, just like the built-in ones (up to 8).
+- **Rename** — right-click (or double-click) any tile to change its name or emoji, e.g. *CS2 → Counter-Strike*.
+- **Your own channels** — add text 💬 and voice 🔊 channels with your names and pick the category: information, chat, gaming hub, voice, game rooms, support or staff (up to 20).
+- **Your own roles** — e.g. *🦉 Night owl* or *🎨 Artist*: a name, an emoji and a colour (up to 10).
+
+`/setup` in Discord remembers them when you rebuild.
+
 ---
 
 ## 🚀 Quick start
