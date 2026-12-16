@@ -228,6 +228,9 @@ Choose **Builder** in the wizard (step 5) or in the `/setup` panel. The bot buil
 | `/userinfo` | member info |
 | `/avatar` | big avatar |
 | `/serverinfo` | server info |
+| `/remind` | remind me later |
+| `/afk` | away mode |
+| `/8ball` | ask the magic ball |
 | `/roll` | roll a dice |
 | `/coin` | flip a coin |
 | `/help` | all commands |
@@ -238,11 +241,16 @@ Choose **Builder** in the wizard (step 5) or in the `/setup` panel. The bot buil
 | | |
 |---|---|
 | `/clear` | delete messages |
+| `/slowmode` | slow mode in a channel |
+| `/lock` · `/unlock` | close / open a channel |
 | `/timeout` | mute for a while |
 | `/kick` | kick a member |
 | `/ban` | ban a member |
 | `/warn` | give a warning |
 | `/warnings` | list / clear warnings |
+| `/unban` | unban a user |
+| `/role` | give / take a role |
+| `/nick` | change a nickname |
 
 </td>
 <td valign="top">
@@ -251,10 +259,14 @@ Choose **Builder** in the wizard (step 5) or in the `/setup` panel. The bot buil
 |---|---|
 | `/setup` | build / rebuild the server |
 | `/announce` | post an announcement |
+| `/embed` | custom embed message |
+| `/giveaway` | start a giveaway 🎉 |
 
 </td>
 </tr>
 </table>
+
+> 📖 After the build the bot posts this list in the **commands** channel and pins short hints in the chat, LFG, bot and staff channels.
 
 ---
 

@@ -35,7 +35,7 @@ except ImportError:
     art = None
 
 __author__ = "iceroot404"
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 CREDIT = "DS GameZone · made by iceroot404"
 
 for stream in (sys.stdout, sys.stderr):
@@ -721,7 +721,10 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
                    name=f"🚀 {L('stat_boosts')}: {guild.premium_subscription_count}")
 
     cat = await category("info", "📌", readonly)
-    for key, emoji in (("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭")):
+    info = [("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭")]
+    if not builder:  # the bot's commands only work while the bot stays
+        info.append(("commands", "📖"))
+    for key, emoji in info:
         public.append(await make(cat, "text", key, emoji, {"save": key}))
 
     for cat_key, cat_emoji, items in LAYOUTS[tpl]:
@@ -813,6 +816,9 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         await ch_news.send(embed=footer(news, guild, credit=True))
         tk = discord.Embed(title=L("ticket_title"), description=L("ticket_desc"), color=ACCENT)
         await ch_tickets.send(embed=footer(tk, guild), view=TicketOpenView(lang))
+        await step("step_commands")
+        await named["commands"].send(embed=commands_embed(lang, guild))
+        await post_hints(guild, lang, named)
 
     save_data()
     print(con("con_done", guild=server_name))
@@ -1039,6 +1045,69 @@ def progress_bar(value: int, total: int, size: int = 12) -> str:
     return "▰" * filled + "▱" * (size - filled)
 
 
+# ─────────────────────────── COMMAND LIST ───────────────────────────
+# command → locale key of its description. Used by /help, the «📖 commands» channel and the channel hints.
+CMD_KEYS = {"lfg": "cmd_lfg", "poll": "cmd_poll", "rank": "cmd_rank", "top": "cmd_top", "userinfo": "cmd_userinfo",
+            "avatar": "cmd_avatar", "serverinfo": "cmd_info", "remind": "cmd_remind", "afk": "cmd_afk",
+            "8ball": "cmd_8ball", "roll": "cmd_roll", "coin": "cmd_coin", "help": "cmd_help",
+            "clear": "cmd_clear", "slowmode": "cmd_slowmode", "lock": "cmd_lock", "unlock": "cmd_unlock",
+            "timeout": "cmd_timeout", "warn": "cmd_warn", "warnings": "cmd_warnings", "kick": "cmd_kick",
+            "ban": "cmd_ban", "unban": "cmd_unban", "role": "cmd_role", "nick": "cmd_nick",
+            "setup": "cmd_setup", "announce": "cmd_announce", "embed": "cmd_embed", "giveaway": "cmd_giveaway"}
+CMD_GROUPS = [
+    ("cmds_everyone", ["lfg", "poll", "rank", "top", "remind", "afk", "userinfo", "avatar", "serverinfo",
+                       "8ball", "roll", "coin", "help"]),
+    ("cmds_mods", ["clear", "slowmode", "lock", "unlock", "timeout", "warn", "warnings", "kick", "ban", "unban",
+                   "role", "nick"]),
+    ("cmds_admins", ["setup", "announce", "embed", "giveaway"]),
+]
+# pinned «💡 commands for this channel» hints: channel (its key in build_server) → commands
+CMD_HINTS = {
+    "general": ["rank", "top", "poll", "remind", "afk"],
+    "lfg": ["lfg", "poll"],
+    "bots": ["rank", "top", "userinfo", "avatar", "serverinfo", "8ball", "roll", "coin", "help"],
+    "admin": CMD_GROUPS[1][1] + CMD_GROUPS[2][1],
+}
+
+
+def cmd_line(lang: str, name: str) -> str:
+    desc = re.sub(r"\s*[(（][^)）]*[)）]\s*$", "", t(lang, CMD_KEYS[name]))  # «… (mods)» → the group says it
+    return f"`/{name}` — {desc}"
+
+
+def commands_embed(lang: str, guild: discord.Guild | None = None) -> discord.Embed:
+    """All commands in three groups — for /help and the «📖 commands» channel."""
+    e = discord.Embed(title=t(lang, "cmds_title"), description=t(lang, "cmds_desc"), color=ACCENT)
+    for key, names in CMD_GROUPS:
+        e.add_field(name=t(lang, key), value="\n".join(cmd_line(lang, n) for n in names), inline=False)
+    e.add_field(name="\u200b", value=t(lang, "help_desc").split("\n\n")[-1], inline=False)  # «➕ Create room»
+    return footer(e, guild) if guild else e
+
+
+async def post_hints(guild: discord.Guild, lang: str, named: dict):
+    """Pins a short «💡 commands for this channel» message in the chat, LFG, bot and staff channels."""
+    for key, names in CMD_HINTS.items():
+        ch = named.get(key)
+        if not isinstance(ch, discord.TextChannel):
+            continue
+        e = discord.Embed(title=t(lang, "hint_title"), description="\n".join(cmd_line(lang, n) for n in names),
+                          color=ACCENT)
+        try:
+            msg = await ch.send(embed=e)
+            await msg.pin(reason="DS GameZone: command hint")
+            async for m in ch.history(limit=5):  # remove Discord's «… pinned a message» notice
+                if m.type == discord.MessageType.pins_add and m.author.id == guild.me.id:
+                    await m.delete()
+                    break
+        except discord.HTTPException:
+            pass
+
+
+def parse_color(text: str | None) -> int:
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", (text or "").strip())
+    return int(m.group(1), 16) if m else ACCENT
+
+
 # ─────────────────────────── SLASH COMMANDS ───────────────────────────
 class Translator(app_commands.Translator):
     async def translate(self, string: app_commands.locale_str, locale: discord.Locale, context):
@@ -1068,6 +1137,63 @@ class AnnounceModal(ui.Modal):
         await i.channel.send(content="@everyone" if ping else None, embed=footer(e, i.guild),
                              allowed_mentions=discord.AllowedMentions(everyone=True))
         await i.response.send_message(t(self.lang, "ann_done"), ephemeral=True)
+
+
+class EmbedModal(ui.Modal):
+    def __init__(self, lang: str):
+        super().__init__(title=t(lang, "emb_modal"))
+        self.lang = lang
+        self.header = ui.TextInput(label=t(lang, "emb_title"), max_length=250, required=False)
+        self.body = ui.TextInput(label=t(lang, "emb_text"), style=discord.TextStyle.paragraph, max_length=3800)
+        self.color = ui.TextInput(label=t(lang, "emb_color"), required=False, max_length=7, placeholder="#8b5cf6")
+        self.image = ui.TextInput(label=t(lang, "emb_image"), required=False, max_length=500,
+                                  placeholder="https://…")
+        for item in (self.header, self.body, self.color, self.image):
+            self.add_item(item)
+
+    async def on_submit(self, i: discord.Interaction):
+        e = discord.Embed(title=self.header.value or None, description=self.body.value,
+                          color=parse_color(self.color.value))
+        if self.image.value.strip().startswith(("http://", "https://")):
+            e.set_image(url=self.image.value.strip())
+        try:
+            await i.channel.send(embed=footer(e, i.guild))
+        except discord.HTTPException:
+            return await i.response.send_message(t(self.lang, "no_permission"), ephemeral=True)
+        await i.response.send_message(t(self.lang, "emb_done"), ephemeral=True)
+
+
+def giveaway_embed(lang: str, g: dict, winners: list[int] | None = None) -> discord.Embed:
+    if winners is None:
+        return discord.Embed(title=t(lang, "gw_title", prize=g["prize"]), color=GOLD, description=t(
+            lang, "gw_desc", end=f"<t:{g['end']}:R>", winners=g["winners"], host=f"<@{g['host']}>"))
+    text = t(lang, "gw_won", winners=", ".join(f"<@{u}>" for u in winners)) if winners else t(lang, "gw_nobody")
+    return discord.Embed(title=t(lang, "gw_ended_title", prize=g["prize"]), color=0x6B7280,
+                         description=f"{text}\n👤 <@{g['host']}>")
+
+
+async def end_giveaway(guild: discord.Guild, msg_id: str, g: dict):
+    """Picks random winners among everyone who reacted with 🎉 and announces them."""
+    lang = glang(guild.id)
+    ch = guild.get_channel(g["ch"])
+    if not ch:
+        return
+    try:
+        msg = await ch.fetch_message(int(msg_id))
+    except discord.HTTPException:
+        return
+    users = []
+    for r in msg.reactions:
+        if str(r.emoji) == "🎉":
+            users = [u.id async for u in r.users(limit=None) if not u.bot]
+    winners = random.sample(users, min(g["winners"], len(users)))
+    try:
+        await msg.edit(embed=footer(giveaway_embed(lang, g, winners), guild))
+        if winners:
+            await ch.send(t(lang, "gw_congrats", winners=" ".join(f"<@{u}>" for u in winners), prize=g["prize"]),
+                          reference=msg, allowed_mentions=discord.AllowedMentions(users=True))
+    except discord.HTTPException:
+        pass
 
 
 def register_commands(tree: app_commands.CommandTree):
@@ -1248,6 +1374,104 @@ def register_commands(tree: app_commands.CommandTree):
         e.set_thumbnail(url=member.display_avatar.url)
         await i.response.send_message(embed=e, ephemeral=True)
 
+    @tree.command(name="unban", description=_("♻️ Unban a user (mods)", key="cmd_unban"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(ban_members=True)
+    @app_commands.describe(user=_("User ID or @mention", key="p_user"), reason=_("Reason", key="p_reason"))
+    async def unban(i: discord.Interaction, user: str, reason: str | None = None):
+        lang = glang(i.guild_id)
+        uid = re.sub(r"\D", "", user)
+        if not 15 <= len(uid) <= 21:
+            return await i.response.send_message(t(lang, "mod_unban_none"), ephemeral=True)
+        r = reason_text(lang, reason)
+        try:
+            await i.guild.unban(discord.Object(id=int(uid)), reason=f"{i.user}: {r}")
+        except discord.NotFound:
+            return await i.response.send_message(t(lang, "mod_unban_none"), ephemeral=True)
+        except discord.HTTPException:
+            return await i.response.send_message(t(lang, "no_permission"), ephemeral=True)
+        await done(i, lang, "mod_unban_done", GREEN, None, user=f"<@{uid}> (`{uid}`)", reason=r)
+
+    @tree.command(name="slowmode", description=_("🐢 Slow mode in a channel (mods)", key="cmd_slowmode"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_channels=True)
+    @app_commands.describe(seconds=_("Seconds between messages (0 = off)", key="p_seconds"),
+                           channel=_("Channel (empty = this one)", key="p_channel"))
+    async def slowmode(i: discord.Interaction, seconds: app_commands.Range[int, 0, 21600],
+                       channel: discord.TextChannel | None = None):
+        lang, ch = glang(i.guild_id), channel or i.channel
+        try:
+            await ch.edit(slowmode_delay=seconds, reason=f"/slowmode by {i.user}")
+        except (discord.HTTPException, AttributeError):
+            return await i.response.send_message(t(lang, "no_permission"), ephemeral=True)
+        key = "mod_slowmode_done" if seconds else "mod_slowmode_off"
+        await done(i, lang, key, GOLD, None, channel=ch.mention, seconds=seconds)
+
+    async def set_lock(i: discord.Interaction, channel, locked: bool):
+        lang, ch = glang(i.guild_id), channel or i.channel
+        try:
+            await ch.set_permissions(i.guild.default_role, send_messages=False if locked else None,
+                                     reason=f"/{'lock' if locked else 'unlock'} by {i.user}")
+            mod = get_role(i.guild, "mod")
+            if mod:  # moderators keep writing in a locked channel
+                await ch.set_permissions(mod, send_messages=True if locked else None)
+        except (discord.HTTPException, AttributeError):
+            return await i.response.send_message(t(lang, "no_permission"), ephemeral=True)
+        await done(i, lang, "mod_lock_done" if locked else "mod_unlock_done", RED if locked else GREEN, None,
+                   channel=ch.mention)
+
+    @tree.command(name="lock", description=_("🔒 Lock a channel: only staff can write (mods)", key="cmd_lock"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_channels=True)
+    @app_commands.describe(channel=_("Channel (empty = this one)", key="p_channel"))
+    async def lock(i: discord.Interaction, channel: discord.TextChannel | None = None):
+        await set_lock(i, channel, True)
+
+    @tree.command(name="unlock", description=_("🔓 Unlock a channel (mods)", key="cmd_unlock"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_channels=True)
+    @app_commands.describe(channel=_("Channel (empty = this one)", key="p_channel"))
+    async def unlock(i: discord.Interaction, channel: discord.TextChannel | None = None):
+        await set_lock(i, channel, False)
+
+    @tree.command(name="role", description=_("🎭 Give or take away a role (mods)", key="cmd_role"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_roles=True)
+    @app_commands.describe(member=_("Member", key="p_member"), role=_("Role", key="p_role"))
+    async def role_cmd(i: discord.Interaction, member: discord.Member, role: discord.Role):
+        lang, g = glang(i.guild_id), i.guild
+        if (role.is_default() or role.managed or role >= g.me.top_role
+                or (i.user.id != g.owner_id and role >= i.user.top_role)):
+            return await i.response.send_message(t(lang, "mod_role_cant", role=role.mention), ephemeral=True)
+        give = role not in member.roles
+        try:
+            if give:
+                await member.add_roles(role, reason=f"/role by {i.user}")
+            else:
+                await member.remove_roles(role, reason=f"/role by {i.user}")
+        except discord.HTTPException:
+            return await i.response.send_message(t(lang, "mod_role_cant", role=role.mention), ephemeral=True)
+        await done(i, lang, "mod_role_added" if give else "mod_role_removed", ACCENT, member,
+                   user=member.mention, role=role.mention)
+
+    @tree.command(name="nick", description=_("✏️ Change a member's nickname (mods)", key="cmd_nick"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_nicknames=True)
+    @app_commands.describe(member=_("Member", key="p_member"), nickname=_("New nickname (empty = reset)", key="p_nick"))
+    async def nick(i: discord.Interaction, member: discord.Member,
+                   nickname: app_commands.Range[str, 1, 32] | None = None):
+        lang = glang(i.guild_id)
+        if member.id != i.user.id and not can_act(i, member):
+            return await i.response.send_message(t(lang, "mod_cant", user=member.mention), ephemeral=True)
+        try:
+            await member.edit(nick=nickname, reason=f"/nick by {i.user}")
+        except discord.HTTPException:
+            return await i.response.send_message(t(lang, "mod_cant", user=member.mention), ephemeral=True)
+        if nickname:
+            await done(i, lang, "mod_nick_done", ACCENT, member, user=member.mention, nick=nickname)
+        else:
+            await done(i, lang, "mod_nick_reset", ACCENT, member, user=member.mention)
+
     # ── 🏅 Levels ──
     @tree.command(name="rank", description=_("🏅 Level and XP", key="cmd_rank"))
     @app_commands.guild_only()
@@ -1322,11 +1546,67 @@ def register_commands(tree: app_commands.CommandTree):
         lang = glang(i.guild_id) if i.guild_id else lang_from_locale(i.locale)
         await i.response.send_message(t(lang, random.choice(["coin_heads", "coin_tails"]), user=i.user.mention))
 
+    @tree.command(name="8ball", description=_("🎱 Ask the magic ball", key="cmd_8ball"))
+    @app_commands.describe(question=_("Your question", key="p_question"))
+    async def eight_ball(i: discord.Interaction, question: app_commands.Range[str, 1, 200]):
+        lang = glang(i.guild_id) if i.guild_id else lang_from_locale(i.locale)
+        e = discord.Embed(title=t(lang, "ball_title"), color=0x1F1147,
+                          description=f"❓ {question}\n\n🎱 **{random.choice(t(lang, 'ball_answers'))}**")
+        e.set_author(name=i.user.display_name, icon_url=i.user.display_avatar.url)
+        await i.response.send_message(embed=e)
+
+    @tree.command(name="remind", description=_("⏰ Remind me later", key="cmd_remind"))
+    @app_commands.guild_only()
+    @app_commands.describe(minutes=_("In how many minutes", key="p_in_minutes"),
+                           text=_("What to remind you about", key="p_text"))
+    async def remind(i: discord.Interaction, minutes: app_commands.Range[int, 1, 10080],
+                     text: app_commands.Range[str, 1, 300]):
+        lang = glang(i.guild_id)
+        at = int(time.time()) + minutes * 60
+        gdata(i.guild_id).setdefault("reminders", []).append(
+            {"user": i.user.id, "ch": i.channel_id, "at": at, "text": text})
+        save_data()
+        await i.response.send_message(t(lang, "rem_set", when=f"<t:{at}:R>"), ephemeral=True)
+
+    @tree.command(name="afk", description=_("💤 Away mode: the bot answers when someone pings you", key="cmd_afk"))
+    @app_commands.guild_only()
+    @app_commands.describe(reason=_("Why you are away", key="p_afk"))
+    async def afk(i: discord.Interaction, reason: app_commands.Range[str, 1, 150] | None = None):
+        lang = glang(i.guild_id)
+        r = reason or t(lang, "afk_default")
+        gdata(i.guild_id).setdefault("afk", {})[str(i.user.id)] = {"reason": r, "since": int(time.time())}
+        save_data()
+        await i.response.send_message(t(lang, "afk_set", user=i.user.mention, reason=r),
+                                      allowed_mentions=discord.AllowedMentions.none())
+
+    @tree.command(name="embed", description=_("🧩 Post a custom embed message (admins)", key="cmd_embed"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    async def embed_cmd(i: discord.Interaction):
+        await i.response.send_modal(EmbedModal(glang(i.guild_id)))
+
+    @tree.command(name="giveaway", description=_("🎉 Start a giveaway (admins)", key="cmd_giveaway"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.describe(prize=_("What you give away", key="p_prize"),
+                           minutes=_("How many minutes it lasts", key="p_duration"),
+                           winners=_("How many winners", key="p_winners"))
+    async def giveaway(i: discord.Interaction, prize: app_commands.Range[str, 1, 200],
+                       minutes: app_commands.Range[int, 1, 43200] = 60,
+                       winners: app_commands.Range[int, 1, 20] = 1):
+        lang = glang(i.guild_id)
+        g = {"ch": i.channel_id, "end": int(time.time()) + minutes * 60, "winners": winners, "prize": prize,
+             "host": i.user.id}
+        await i.response.send_message(embed=footer(giveaway_embed(lang, g), i.guild))
+        msg = await i.original_response()
+        await msg.add_reaction("🎉")
+        gdata(i.guild_id).setdefault("giveaways", {})[str(msg.id)] = g
+        save_data()
+
     @tree.command(name="help", description=_("❓ All bot commands", key="cmd_help"))
     async def help_cmd(i: discord.Interaction):
         lang = glang(i.guild_id) if i.guild_id else lang_from_locale(i.locale)
-        e = discord.Embed(title=t(lang, "help_title"), color=ACCENT,
-                          description=t(lang, "help_desc") + "\n\n" + t(lang, "help_more"))
+        e = commands_embed(lang)
         e.set_footer(text=CREDIT)
         await i.response.send_message(embed=e, ephemeral=True)
 
@@ -1348,6 +1628,7 @@ class DSGameZoneBot(discord.Client):
         self.add_view(AcceptView())
         self.add_view(TicketOpenView())
         self.add_view(TicketCloseView())
+        self.timer_task = asyncio.create_task(self.timers())  # giveaways and reminders
         await self.tree.set_translator(Translator())
         # Global commands → work on EVERY server the bot is added to, however many there are
         await self.tree.sync()
@@ -1356,6 +1637,39 @@ class DSGameZoneBot(discord.Client):
             await self.tree.sync(guild=self.home)
         except discord.HTTPException:
             pass
+
+    async def timers(self):
+        """Every 10 s: ends giveaways and sends reminders whose time has come (also after a restart)."""
+        await self.wait_until_ready()
+        while not self.is_closed():
+            now = time.time()
+            for gid, d in list(DATA.items()):
+                guild = self.get_guild(int(gid)) if gid.isdigit() else None
+                if guild is None:
+                    continue
+                changed = False
+                for msg_id, g in list(d.get("giveaways", {}).items()):
+                    if g["end"] <= now:
+                        d["giveaways"].pop(msg_id, None)
+                        changed = True
+                        await end_giveaway(guild, msg_id, g)
+                due = [r for r in d.get("reminders", []) if r["at"] <= now]
+                if due:
+                    d["reminders"] = [r for r in d["reminders"] if r["at"] > now]
+                    changed = True
+                    for r in due:
+                        text = t(glang(guild.id), "rem_ping", user=f"<@{r['user']}>", text=r["text"])
+                        ch = guild.get_channel(r["ch"])
+                        try:
+                            if ch:
+                                await ch.send(text, allowed_mentions=discord.AllowedMentions(users=True))
+                            else:
+                                await (await self.fetch_user(r["user"])).send(text)
+                        except discord.HTTPException:
+                            pass
+                if changed:
+                    save_data()
+            await asyncio.sleep(10)
 
     def invite_url(self, only_home: bool = True) -> str:
         """only_home=True → link locked to your server; False → a link you can share with anyone."""
@@ -1479,6 +1793,7 @@ class DSGameZoneBot(discord.Client):
         if message.author.bot or not message.guild or message.type not in (
                 discord.MessageType.default, discord.MessageType.reply):
             return
+        await self.check_afk(message)
         level = add_xp(message.guild.id, message.author.id)
         if level:
             lang = glang(message.guild.id)
@@ -1487,6 +1802,25 @@ class DSGameZoneBot(discord.Client):
                                            allowed_mentions=discord.AllowedMentions(users=[message.author]))
             except discord.HTTPException:
                 pass
+
+    async def check_afk(self, message: discord.Message):
+        """/afk: writing again turns it off; pinging someone who is away gets a short answer."""
+        afk = gdata(message.guild.id).get("afk")
+        if not afk:
+            return
+        lang = glang(message.guild.id)
+        try:
+            if afk.pop(str(message.author.id), None):
+                save_data()
+                await message.channel.send(t(lang, "afk_back", user=message.author.mention), delete_after=10,
+                                           allowed_mentions=discord.AllowedMentions.none())
+            away = [(m, afk[str(m.id)]) for m in message.mentions if str(m.id) in afk][:3]
+            if away:
+                await message.reply("\n".join(t(lang, "afk_is", user=m.mention, reason=a["reason"],
+                                                 since=f"<t:{a['since']}:R>") for m, a in away),
+                                    allowed_mentions=discord.AllowedMentions.none(), delete_after=30)
+        except discord.HTTPException:
+            pass
 
     async def on_guild_remove(self, guild: discord.Guild):
         # the bot was removed / left → keep nothing about that server

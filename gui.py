@@ -878,8 +878,8 @@ def preview_tree(lang: str, tpl: str, games: list[str], builder: bool) -> list[t
     cats = []
     if not builder:
         cats.append((f"📊 {L('cat_stats')}", [("🔊", f"👥 {L('stat_members')}: 42"), ("🔊", f"🚀 {L('stat_boosts')}: 3")]))
-    cats.append((f"📌 {L('cat_info')}", [("#", f"{e}・{L('ch_' + k)}") for k, e in
-                                       (("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭"))]))
+    info = [("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭")] + ([] if builder else [("commands", "📖")])
+    cats.append((f"📌 {L('cat_info')}", [("#", f"{e}・{L('ch_' + k)}") for k, e in info]))
     for cat_key, cat_emoji, items in core.LAYOUTS[core.tpl_of(tpl)]:
         rows = []
         for kind, key, emoji, o in items:
