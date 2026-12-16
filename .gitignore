@@ -1,0 +1,12 @@
+# Secrets — NEVER commit your bot token
+config.json
+.env
+
+# Per-server runtime data
+data.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
