@@ -789,5 +789,8 @@
   "gui_shortcuts": "Ctrl+1…4 — páginas · F5 — iniciar / detener",
   "gui_no_guilds": "El bot aún no está en ningún servidor — pega abajo el ID de tu servidor.",
   "gui_selected_guild": "Seleccionado",
-  "gui_author": "Autor"
+  "gui_author": "Autor",
+  "gui_anim_connect": "Conectando con Discord…",
+  "gui_anim_done": "¡El servidor «{name}» está listo!",
+  "gui_anim_fail": "El montaje se detuvo — detalles en el registro de abajo"
 }

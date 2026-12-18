@@ -13,7 +13,7 @@
 
 **🇬🇧 English** · [🇷🇺 Русский](README.ru.md)
 
-[✨ Features](#-features) · [🆕 What's new](#-whats-new-in-240) · [🚀 Quick start](#-quick-start) · [🏗️ Builder mode](#%EF%B8%8F-builder-mode--build-and-leave) · [⌨️ Commands](#%EF%B8%8F-commands) · [❓ Help](#-troubleshooting)
+[✨ Features](#-features) · [🆕 What's new](#-whats-new-in-250) · [🚀 Quick start](#-quick-start) · [🏗️ Builder mode](#%EF%B8%8F-builder-mode--build-and-leave) · [⌨️ Commands](#%EF%B8%8F-commands) · [❓ Help](#-troubleshooting)
 
 </div>
 
@@ -25,6 +25,8 @@
 <td width="50%" align="center"><img src="assets/preview_setup.png" alt="The /setup panel"><br><sub><b>The <code>/setup</code> panel</b></sub></td>
 </tr>
 </table>
+
+<p align="center"><img src="assets/preview_build.gif" alt="The app builds the server live" width="100%"><br><sub><b>🏗️ Watch your server being built — live, in the app window.</b> Old channels go, new categories, channels and roles appear the moment the bot creates them in Discord. Builder cats included 🐱</sub></p>
 
 ---
 
@@ -111,9 +113,42 @@ Neon, Ocean, Crimson, Emerald, Sunset and Graphite — switch the look of the ap
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 📺 Live build view
+Press **Start** and watch your **real server** grow in the app: every channel and role appears the moment the bot creates it.
+
+</td>
+<td valign="top">
+
+### 🐱 Builder cats
+Little cats in hard hats carry bricks, hammer new channels into place and push the progress bar. Confetti when it's done 🎉
+
+</td>
+<td valign="top">
+
+### ✨ Animated window
+Pages slide, buttons glow on hover, messages slide in, the window fades smoothly between themes and languages.
+
+</td>
+</tr>
 </table>
 
-### 🆕 What's new in 2.4.0
+### 🆕 What's new in 2.5.0
+
+> 🎬 See the animation at the top of this page.
+
+- 🏗️ **Live build view in the app.** Press **Start bot** and the **Run** page shows the build as it happens:
+  - first «Connecting to Discord…», then **your real server**: the channels that are on it now;
+  - old channels the bot deletes turn red and disappear, and every new category, channel and role shows up **the moment the bot creates it in Discord** — the list scrolls to follow the bot, the new name and icon appear too;
+  - next to it: a neon progress bar, the steps with ticks, the roles as coloured pills and real counters of what was made;
+  - 🐱 **builder cats** in hard hats do the work: a ginger one carries bricks, a grey one hammers every new channel into place, a white one pushes the progress bar — when the server is ready they jump for joy and confetti flies 🎉;
+  - if the build stops, the card says so and points to the log. It is only in the app window (nothing is posted to Discord), follows the window theme and also plays for `/setup` in Discord while the app runs. Click the card to close it.
+- ✨ **The whole window is animated** — pages slide in from the side when you switch them (the title follows and the neon line under it sweeps in), the active menu item lights up softly, buttons fade on hover, messages slide up from the bottom, the window fades in when it opens and fades through a theme or language change, the status dot «breathes» while the bot starts and runs.
+- 🎨 The chosen window theme is now marked with a round ring (no more square frame around the colour dot).
+
+### What came in 2.4.0
 
 - 🎥 🎵 🌸 📈 **4 new server types:** Streamer, Music, Anime and Crypto. Each has 8 topics of its own (role + private channel), its own roles, categories, channels, rules, welcome/news texts, onboarding questions, logo and banner — in all 10 languages.
 - ✨ **Channel styles** — 6 looks for channel and category names. Pick one on the **Design** tab (with a live preview), with the **🎨 Style** button in `/setup` or in the console wizard. It is used for every channel the bot makes, also for tickets and «Create room» voice rooms.
@@ -203,6 +238,8 @@ The style is saved with the server, so tickets and new voice rooms created later
 
 The colour dots under the language in the sidebar switch the look of the window: **Neon** (purple → pink), **Ocean** (blue → cyan), **Crimson** (red → orange), **Emerald** (green → cyan), **Sunset** (orange → pink) and **Graphite** (grey). Buttons, switches, the neon line and the title bar all follow the theme; the choice is remembered. Themes only change the app window — not your Discord server.
 
+<p align="center"><img src="assets/preview_themes.png" alt="The 6 window themes" width="100%"></p>
+
 ### 🖼 Your own logo and banner
 
 On the **Design** tab press **Choose…** and pick your picture (PNG, JPG, GIF, WEBP). The logo is cut to a square, the banner keeps its shape. Without your own pictures a **gaming** server gets the built-in neon robot logo and banner with your server name on it; the other types get pictures drawn in their colors. You can change the tagline on the banner.
@@ -244,7 +281,7 @@ Make the server yours before it is built — all on the **Design** tab, and the 
 > [!TIP]
 > 🖥️ A **window** opens with steps *Bot → Server → Design → Run*: a live server preview, **Start / Stop**, ping, uptime and a live log. Prefer the terminal? Run `python bot.py` (or `./start.sh --console`).
 
-<p align="center"><img src="assets/preview_app.png" alt="The DS GameZone window" width="90%"></p>
+<p align="center"><img src="assets/preview_app.png" alt="The DS GameZone window" width="90%"><br><sub>The <b>Run</b> page while the bot builds the server</sub></p>
 
 **4. Follow the wizard** — it explains every step and checks it right away:
 
@@ -437,7 +474,7 @@ In the window press **«🧹 Clear settings»** (bottom of the side menu; in the
 | «Invalid token» | **Reset Token** in the Developer Portal and start again |
 | `python` is not recognized | Reinstall Python with **Add python.exe to PATH** |
 | The window closed after Ctrl+C | Ctrl+C stops the bot — to copy, select text and press **Enter** |
-| Ctrl+V doesn't paste into a field | Update to 2.4.0 — shortcuts now work in any keyboard layout. You can also right-click the field → **Paste** |
+| Ctrl+V doesn't paste into a field | Update to 2.4.0 or newer — shortcuts now work in any keyboard layout. You can also right-click the field → **Paste** |
 
 ## 🌍 Languages
 

@@ -35,7 +35,7 @@ except ImportError:
     art = None
 
 __author__ = "iceroot404"
-__version__ = "2.4.0"
+__version__ = "2.5.0"
 CREDIT = "DS GameZone · made by iceroot404"
 
 for stream in (sys.stdout, sys.stderr):
@@ -726,6 +726,27 @@ class TicketCloseView(ui.View):
 # ─────────────────────────── SERVER BUILDER ───────────────────────────
 BUILDING: set[int] = set()
 ON_BUILT = None  # optional callback(server_name, builder) — the window (gui.py) uses it
+ON_STEP = None  # optional callback(step, info) — the window's build animation follows the build with it
+
+
+def live(event: str, data=None):
+    """Tells the window what just happened on the server (a channel / role made or deleted…), so it can
+    show the real server growing. Never lets a window problem break the build."""
+    if ON_STEP:
+        try:
+            ON_STEP(event, data)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def live_channel(ch) -> tuple:
+    """(id, kind, name, category id, position) — kind: «cat» · «#» · «🔊» · «💬» (forum)."""
+    kind = ("cat" if isinstance(ch, discord.CategoryChannel) else
+            "🔊" if isinstance(ch, (discord.VoiceChannel, discord.StageChannel)) else
+            "💬" if isinstance(ch, discord.ForumChannel) else "#")
+    parent = getattr(ch, "category_id", None)
+    pos = getattr(ch, "position", 0)
+    return (ch.id, kind, ch.name, parent if isinstance(parent, int) else None, pos if isinstance(pos, int) else 0)
 
 
 async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, games: list[str], public: list,
@@ -770,6 +791,8 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
         await support.send(embed=guide)
     created.append(support.id)
     channels["tickets"] = support.id
+    live("channel", (support.id, "💬" if isinstance(support, discord.ForumChannel) else "#", support.name,
+                     support_cat.id, 10_000 + len(created)))
 
     # 3) Onboarding: rules (required) + topics (optional, several)
     def prompts(with_emoji: bool):
@@ -814,7 +837,17 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
     return support
 
 
-async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_all: bool,
+async def build_server(*args, **kw) -> discord.TextChannel:
+    """Builds the server (see _build_server); tells the window when it fails, so its animation stops."""
+    try:
+        return await _build_server(*args, **kw)
+    except BaseException:
+        if ON_STEP:
+            ON_STEP("fail", None)
+        raise
+
+
+async def _build_server(guild: discord.Guild, lang: str, games: list[str], wipe_all: bool,
                        new_name: str | None, progress=None, builder: bool = False, tpl: str = "gaming",
                        icon: bytes | None = None, banner: bytes | None = None,
                        tagline: str | None = None, custom: dict | None = None,
@@ -835,9 +868,19 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     L.lang = lang
     server_name = (new_name or guild.name).strip()[:100]
     print(con("con_building", guild=server_name, lang=lang))
+    if ON_STEP:
+        existing = []
+        for ch in guild.channels:
+            try:
+                existing.append(live_channel(ch))
+            except Exception:  # noqa: BLE001
+                pass
+        live("start", dict(name=server_name, lang=lang, tpl=tpl, games=games, builder=builder, custom=custom,
+                           style=style, icon=icon, existing=existing))
 
     async def step(key):
         print("   •", L(key))
+        live(key, L(key))
         if progress:
             try:
                 await progress(L(key))
@@ -851,6 +894,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         if wipe_all or ch.id in old:
             try:
                 await ch.delete(reason="DS GameZone setup")
+                live("delete", ch.id)
             except discord.HTTPException:
                 pass
     created: list[int] = []
@@ -875,6 +919,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
             role = await guild.create_role(name=name, colour=discord.Colour(color), permissions=perms,
                                            hoist=hoist, mentionable=True, reason="DS GameZone setup")
         roles_map[key] = role.id
+        live("role", (name, color))
         return role
 
     # roles of topics that were unticked, or of another server type, are removed
@@ -930,6 +975,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     async def category(key, emoji, overwrites=None):
         c = await guild.create_category(styled(style, "cat", emoji, L("cat_" + key))[:100], overwrites=overwrites or {})
         created.append(c.id)
+        live("channel", (c.id, "cat", c.name, None, 10_000 + len(created)))
         return c
 
     async def make(cat, kind, key, emoji, o=None, n=None, name=None, **kw):
@@ -948,6 +994,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
                 kw["overwrites"] = {everyone: PO(stream=False), staff["streamer"]: PO(stream=True)}
             ch = await cat.create_voice_channel(name, **kw)
         created.append(ch.id)
+        live("channel", (ch.id, "#" if kind == "text" else "🔊", ch.name, cat.id, 10_000 + len(created)))
         if o.get("save") and n in (None, 1):
             channels[o["save"]] = ch.id
         named.setdefault(key if kind == "text" else "vc_" + key, ch)
@@ -1026,6 +1073,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
         edit["icon"] = art.make_icon(tpl, server_name)
     try:
         await guild.edit(**edit)
+        live("guild", (server_name, edit.get("icon")))
     except discord.HTTPException as err:
         if icon:
             print(con("con_icon_fail", error=err))

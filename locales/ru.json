@@ -790,5 +790,8 @@
   "crypto:setup_games_ph": "🪙 Рынки",
   "crypto:setup_field_games": "🪙 Рынки",
   "crypto:gui_games": "Рынки:",
-  "crypto:con_design_games": "🪙 Рынки — введи номера через пробел, например 1 3 5 (Enter — отмеченные ✓):"
+  "crypto:con_design_games": "🪙 Рынки — введи номера через пробел, например 1 3 5 (Enter — отмеченные ✓):",
+  "gui_anim_connect": "Подключаюсь к Discord…",
+  "gui_anim_done": "Сервер «{name}» готов!",
+  "gui_anim_fail": "Сборка остановилась — подробности в журнале ниже"
 }

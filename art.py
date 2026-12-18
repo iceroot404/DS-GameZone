@@ -10,6 +10,7 @@ import base64
 import io
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -38,6 +39,15 @@ CJK = ["msyhbd.ttc", "msyh.ttc", "YuGothB.ttc", "meiryob.ttc", "malgunbd.ttf",
 
 EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍⬀-⯿]")
 CJK_RE = re.compile("[⺀-鿿가-힯぀-ヿ＀-￯]")
+
+
+def plain_text(text: str) -> str:
+    """Text the banner fonts can draw: «fancy» Unicode letters (𝙼𝙾𝙽𝚃𝙰𝙽𝙰, 𝐁𝐎𝐋𝐃, ＷＩＤＥ…) become normal ones,
+    emoji and decorative symbols (⚜ ✦ ★ …) are left out — otherwise they would show up as empty boxes."""
+    text = unicodedata.normalize("NFKC", text or "")
+    text = EMOJI_RE.sub("", text)
+    keep = "".join(c for c in text if unicodedata.category(c)[0] in "LNPZ" or c in "+&$€£₽%#@")
+    return " ".join(keep.split())
 
 
 def _font(candidates: list[str], size: int) -> ImageFont.FreeTypeFont:
@@ -279,7 +289,8 @@ def make_banner(title: str, tagline: str, tpl: str = "gaming") -> bytes:
     W, H, tpl = 1600, 600, _kind(tpl)
     c1, c2, s1, s2, glow_c, tag_c = PALETTES[tpl]
     draw = SYMBOLS[tpl]
-    title = EMOJI_RE.sub("", title).strip() or "GAME ZONE"
+    title = plain_text(title) or "GAME ZONE"
+    tagline = plain_text(tagline)
     if not CJK_RE.search(title):
         title = title.upper()
     if tpl == "gaming" and (pic := built_in("SERVER_BANNER")):

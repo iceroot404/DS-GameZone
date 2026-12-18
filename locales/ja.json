@@ -789,5 +789,8 @@
   "gui_shortcuts": "Ctrl+1…4 — ページ · F5 — 起動 / 停止",
   "gui_no_guilds": "ボットはまだどのサーバーにもいません — 下にサーバーIDを貼り付けてください。",
   "gui_selected_guild": "選択中",
-  "gui_author": "作者"
+  "gui_author": "作者",
+  "gui_anim_connect": "Discord に接続中…",
+  "gui_anim_done": "サーバー「{name}」が完成しました！",
+  "gui_anim_fail": "構築が止まりました — 詳しくは下のログを見てください"
 }

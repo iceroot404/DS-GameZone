@@ -789,5 +789,8 @@
   "gui_shortcuts": "Strg+1…4 — Seiten · F5 — Start / Stopp",
   "gui_no_guilds": "Der Bot ist noch auf keinem Server — füge unten deine Server-ID ein.",
   "gui_selected_guild": "Ausgewählt",
-  "gui_author": "Autor"
+  "gui_author": "Autor",
+  "gui_anim_connect": "Verbinde mit Discord…",
+  "gui_anim_done": "Server «{name}» ist fertig!",
+  "gui_anim_fail": "Aufbau gestoppt — Details im Log unten"
 }

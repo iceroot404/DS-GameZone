@@ -790,5 +790,8 @@
   "crypto:setup_games_ph": "🪙 Markets",
   "crypto:setup_field_games": "🪙 Markets",
   "crypto:gui_games": "Markets:",
-  "crypto:con_design_games": "🪙 Markets — type the numbers separated by spaces, e.g. 1 3 5 (Enter — the ones marked ✓):"
+  "crypto:con_design_games": "🪙 Markets — type the numbers separated by spaces, e.g. 1 3 5 (Enter — the ones marked ✓):",
+  "gui_anim_connect": "Connecting to Discord…",
+  "gui_anim_done": "Server «{name}» is ready!",
+  "gui_anim_fail": "Build stopped — details are in the log below"
 }

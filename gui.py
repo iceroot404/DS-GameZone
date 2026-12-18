@@ -11,13 +11,16 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import os
 import queue
+import random
 import re
 import shutil
 import sys
 import threading
 import time
+import unicodedata
 import tkinter as tk
 import tkinter.font as tkfont
 import urllib.request
@@ -413,6 +416,7 @@ def circle_image(data: bytes | None, size: int, initials: str = "", color: str |
 
 
 def initials(name: str) -> str:
+    name = unicodedata.normalize("NFKC", name)  # «fancy» letters (𝙼𝙾𝙽𝚃𝙰𝙽𝙰) → normal ones the font can draw
     words = [w for w in re.split(r"\s+", re.sub(r"[^\w\s]", "", name)) if w]
     return "".join(w[0] for w in words[:2]) or name[:1]
 
@@ -522,6 +526,52 @@ def glow_text(text: str, px: int, glow: int = 10):
     return _IMG_CACHE[key]
 
 
+_TWEENS: dict = {}
+
+
+def tween(widget: tk.Misc, key, ms: int, frame, done=None):
+    """Runs frame(t) with t going 0 → 1 (ease-out) over `ms` milliseconds, ~60 frames per second.
+    A new tween with the same key stops the old one (its `done` is not called)."""
+    old = _TWEENS.pop(key, None)
+    if old:
+        try:
+            widget.after_cancel(old)
+        except (tk.TclError, ValueError):
+            pass
+    start = time.perf_counter()
+
+    def step():
+        _TWEENS.pop(key, None)
+        try:
+            k = min(1.0, (time.perf_counter() - start) * 1000 / ms)
+            frame(1 - (1 - k) ** 3)
+            if k < 1:
+                _TWEENS[key] = widget.after(16, step)
+            elif done:
+                done()
+        except tk.TclError:  # the widget was destroyed (page rebuilt) → just stop
+            pass
+    step()
+
+
+def theme_dot(name: str, state: str):
+    """Round gradient dot of a colour theme; the chosen one gets a round white ring, hover a dim one."""
+    if Image is None:
+        return None
+    key = ("tdot", name, state, FG, DIM, SIDE)
+    if key not in _IMG_CACHE:
+        c, k, size = theme_colors(name), 4, 30
+        im = Image.new("RGBA", (size * k, size * k), (0, 0, 0, 0))
+        if state != "off":
+            ImageDraw.Draw(im).ellipse((k, k, (size - 1) * k, (size - 1) * k), outline=FG if state == "on" else DIM,
+                                       width=2 * k)
+        im = im.resize((size, size), Image.LANCZOS)
+        disk = neon_pil(20, 20, 10, c["ACCENT"], c["PINK"])
+        im.alpha_composite(disk, ((size - disk.width) // 2, (size - disk.height) // 2))
+        _IMG_CACHE[key] = ImageTk.PhotoImage(im)
+    return _IMG_CACHE[key]
+
+
 def deco(emoji: str, text: str) -> str:
     """Puts an emoji in front of a text that has none yet."""
     return text if split_emoji(text)[0] else f"{emoji} {text}"
@@ -550,6 +600,7 @@ class RButton(tk.Label):
         self.colors = colors or self.KINDS[kind]
         self.command, self.small, self.min_width, self.kind = command, small, min_width, kind
         self.enabled, self.hover, self.pressed = True, False, False
+        self.mixc = None  # colour in between while the hover fades
         self.epx = 17 if small else 19
         self.font = tkfont.Font(family=UI, size=10 if small else 11,
                                 weight="bold" if kind in ("primary", "danger", "success") or colors else "normal",
@@ -585,6 +636,8 @@ class RButton(tk.Label):
         else:
             col = press if self.pressed else hover if self.hover else fill
             col = col or fill
+            if self.mixc and not self.pressed:
+                col = self.mixc
         if self.kind == "link":
             self.font.configure(underline=self.hover and self.enabled)
         shine = self.enabled and self.kind in ("primary", "success", "danger")
@@ -633,10 +686,24 @@ class RButton(tk.Label):
             self.paint()
 
     def _hover(self, on):
+        fill, hover, _press, _fg = self.colors
+        a, b = (fill or self.surface), (hover or fill or self.surface)
         self.hover = on
         if not on:
             self.pressed = False
-        self.paint()
+        if self.kind == "primary" or not self.enabled or not (a.startswith("#") and b.startswith("#")) or a == b:
+            self.mixc = None
+            return self.paint()
+        frm, to = (a, b) if on else (b, a)
+
+        def frame(t):
+            self.mixc = _mix(frm, to, round(t * 6) / 6)  # 6 shades → the pictures stay cached
+            self.paint()
+
+        def done():
+            self.mixc = None
+            self.paint()
+        tween(self, ("btn", id(self)), 140, frame, done)
 
     def _press(self, _e):
         if self.enabled:
@@ -1014,6 +1081,508 @@ def preview_tree(lang: str, tpl: str, games: list[str], builder: bool,
 
 
 # ───────────────────────── the window ─────────────────────────
+# ───────────────────────── builder cats (drawn with Pillow) ─────────────────────────
+CAT_FURS = {  # fur, darker stripes / outline, belly
+    "ginger": ("#f6a04d", "#c86f24", "#ffe2c2"),
+    "grey": ("#a9b1c6", "#6e7690", "#e9ecf5"),
+    "black": ("#3b3552", "#221d33", "#6a6386"),
+    "white": ("#f4f1ff", "#9d93c2", "#ffffff"),
+}
+HAT, HAT_DARK, PINK_NOSE = "#facc15", "#ca8a04", "#ff8fb1"
+
+
+def _cat_head(d, cx, cy, r, fur, dark, light, k, hat=True, happy=False):
+    """Head looking right: face, eye with a glint (or a happy «^»), pink nose, blush, whiskers,
+    a yellow hard hat and the ears poking out of it."""
+    s = lambda *v: tuple(round(x * k) for x in v)  # noqa: E731
+    d.ellipse(s(cx - r, cy - r, cx + r, cy + r), fill=fur, outline=dark, width=k)
+    d.ellipse(s(cx + r * .05, cy + r * .1, cx + r * 1.0, cy + r * .9), fill=light)  # muzzle
+    if happy:
+        d.arc(s(cx + r * .18, cy - r * .3, cx + r * .55, cy + r * .1), 200, 340, fill="#1b1530", width=2 * k)
+    else:
+        d.ellipse(s(cx + r * .2, cy - r * .35, cx + r * .5, cy + r * .15), fill="#1b1530")  # eye
+        d.ellipse(s(cx + r * .27, cy - r * .3, cx + r * .38, cy - r * .17), fill="#ffffff")
+    d.polygon([s(cx + r * .85, cy + r * .2), s(cx + r * 1.05, cy + r * .2), s(cx + r * .95, cy + r * .38)],
+              fill=PINK_NOSE)
+    d.ellipse(s(cx - r * .15, cy + r * .2, cx + r * .2, cy + r * .5), fill="#ff9bbd")  # blush
+    for dy in (.35, .55):
+        d.line([s(cx + r * .7, cy + r * dy), s(cx + r * 1.45, cy + r * (dy - .12))], fill=dark, width=k)
+    if hat:
+        d.chord(s(cx - r * 1.0, cy - r * 1.25, cx + r * .9, cy + r * .45), 180, 360, fill=HAT, outline=HAT_DARK,
+                width=k)
+        d.rounded_rectangle(s(cx - r * 1.15, cy - r * .45, cx + r * 1.2, cy - r * .2), radius=k * 2, fill=HAT,
+                            outline=HAT_DARK, width=k)
+        d.rectangle(s(cx - r * .12, cy - r * 1.2, cx + r * .1, cy - r * .5), fill=HAT_DARK)
+    top = cy - (r * .75 if hat else r * .55)
+    for ear in (((cx - r * 1.0, top + r * .2), (cx - r * .95, top - r * .75), (cx - r * .4, top - r * .05)),
+                ((cx + r * .3, top - r * .05), (cx + r * .85, top - r * .75), (cx + r * .9, top + r * .2))):
+        d.polygon([s(*pt) for pt in ear], fill=fur, outline=dark, width=k)
+        mid = [(ear[0][0] + ear[2][0]) / 2, ear[0][1] - r * .02]
+        d.polygon([s(*pt) for pt in (((ear[0][0] + mid[0]) / 2, mid[1]), (ear[1][0], ear[1][1] + r * .35),
+                                     ((ear[2][0] + mid[0]) / 2, mid[1]))], fill="#ff9bbd")
+
+
+def cat_pil(fur_name: str, pose: str, frame: int, brick: str | None = None, px: int = 46):
+    """A small cartoon cat in a hard hat, looking right.
+    pose: walk (frame 0/1 = legs) · hammer (frame 0 = up, 1 = hit) · cheer (paws up)."""
+    if Image is None:
+        return None
+    fur, dark, light = CAT_FURS[fur_name]
+    k, W, H = 4, 64, 56
+    im = Image.new("RGBA", (W * k, H * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    s = lambda *v: tuple(round(x * k) for x in v)  # noqa: E731
+    if pose in ("walk", "cheer"):
+        d.line([s(14, 36), s(7, 30), s(5, 21), s(9, 14)], fill=dark, width=8 * k, joint="curve")  # tail
+        d.line([s(14, 36), s(7, 30), s(5, 21), s(9, 14)], fill=fur, width=5 * k, joint="curve")
+        sw = (3 if frame else -3) if pose == "walk" else 0
+        for i, x in enumerate((17, 24, 34, 41)):
+            off = sw if i % 2 == 0 else -sw
+            d.rounded_rectangle(s(x + off - 2.5, 38, x + off + 2.5, 50), radius=2 * k, fill=fur, outline=dark,
+                                width=k)
+        d.ellipse(s(12, 26, 46, 44), fill=fur, outline=dark, width=k)  # body
+        d.ellipse(s(20, 34, 40, 44), fill=light)
+        for x in (22, 28, 34):  # stripes
+            d.arc(s(x - 4, 25, x + 4, 33), 200, 340, fill=dark, width=2 * k)
+        if brick:  # a brick on its back, the colour of the window theme
+            d.rounded_rectangle(s(17, 14, 37, 25), radius=2 * k, fill=brick, outline=_mix(brick, "#000000", .35),
+                                width=k)
+            d.line([s(19, 17), s(35, 17)], fill=_mix(brick, "#ffffff", .45), width=k)
+        _cat_head(d, 47, 24, 11, fur, dark, light, k, happy=pose == "cheer")
+    else:  # sitting and hammering
+        d.line([s(22, 52), s(10, 52), s(5, 45), s(8, 39)], fill=dark, width=8 * k, joint="curve")
+        d.line([s(22, 52), s(10, 52), s(5, 45), s(8, 39)], fill=fur, width=5 * k, joint="curve")
+        d.ellipse(s(13, 24, 41, 54), fill=fur, outline=dark, width=k)
+        d.ellipse(s(21, 32, 39, 53), fill=light)
+        for x in (31, 37):
+            d.rounded_rectangle(s(x - 3, 47, x + 3, 54), radius=2 * k, fill=fur, outline=dark, width=k)
+        a = math.radians(-70 if frame == 0 else 25)
+        sx, sy = 36, 33
+        hx, hy = sx + 11 * math.cos(a), sy + 11 * math.sin(a)
+        ex, ey = hx + 13 * math.cos(a), hy + 13 * math.sin(a)
+        d.line([s(hx, hy), s(ex, ey)], fill="#8b5a2b", width=3 * k)  # handle
+        px_, py_ = -math.sin(a), math.cos(a)
+        d.polygon([s(ex + px_ * 6 - math.cos(a) * 3, ey + py_ * 6 - math.sin(a) * 3),
+                   s(ex + px_ * 6 + math.cos(a) * 3, ey + py_ * 6 + math.sin(a) * 3),
+                   s(ex - px_ * 6 + math.cos(a) * 3, ey - py_ * 6 + math.sin(a) * 3),
+                   s(ex - px_ * 6 - math.cos(a) * 3, ey - py_ * 6 - math.sin(a) * 3)],
+                  fill="#9aa3b5", outline="#4b5263")
+        d.line([s(sx, sy), s(hx, hy)], fill=dark, width=7 * k)  # arm
+        d.line([s(sx, sy), s(hx, hy)], fill=fur, width=5 * k)
+        d.ellipse(s(hx - 3.5, hy - 3.5, hx + 3.5, hy + 3.5), fill=fur, outline=dark, width=k)
+        _cat_head(d, 28, 20, 11, fur, dark, light, k)
+    im = im.crop(im.getbbox())
+    scale = px / (H * k)
+    return im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+
+
+def cat_image(fur: str, pose: str, frame: int, brick: str | None = None, px: int = 46, flip: bool = False):
+    key = ("cat", fur, pose, frame, brick, px, flip)
+    if key not in _IMG_CACHE:
+        im = cat_pil(fur, pose, frame, brick, px)
+        if im is not None and flip:
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        _IMG_CACHE[key] = ImageTk.PhotoImage(im) if im is not None else None
+    return _IMG_CACHE[key]
+
+
+# ───────────────────────── build animation ─────────────────────────
+def canvas_round(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
+    """Rounded rectangle on a canvas (a smooth polygon)."""
+    r = max(0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    if r < 1:
+        return c.create_rectangle(x1, y1, x2, y2, **kw)
+    pts = (x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2,
+           x1, y2 - r, x1, y1 + r, x1, y1)
+    return c.create_polygon(pts, smooth=True, **kw)
+
+
+class BuildAnim:
+    """What the build animation on the «Run» page shows. It lives on the window, so it survives a rebuild
+    of the page (language / theme change). Phases: idle → connect → online / build → done / fail → idle."""
+    BUILD_STEPS = ("step_cleanup", "step_roles", "step_channels", "step_messages")
+    TAU = {"step_cleanup": 2.5, "step_roles": 6, "step_channels": 16, "step_messages": 6, "step_builtin": 8,
+           "step_commands": 4}  # how long a step usually takes (s) → how fast the bar creeps on
+
+    def __init__(self):
+        self.phase, self.t0 = "idle", 0.0
+        self.reset()
+
+    def reset(self):
+        # the real server as the bot changes it: id → [kind, name, category id, position, born, died, new]
+        self.items: dict[int, list] = {}
+        self.roles: list[tuple[str, int, float]] = []  # (name, colour, when) — roles the bot made / updated
+        self.last_born = 0.0
+        self.steps: list[str] = []
+        self.labels: dict[str, str] = {}
+        self.step_i, self.step_t = -1, 0.0
+        self.p = 0.0  # progress on the screen 0…1
+        self.name, self.icon = "", None
+        self.scroll = 0.0
+        self.parts: list[list] = []  # confetti
+        self.until = 0.0  # hide at this time (0 = keep)
+
+    def set(self, phase: str, until: float = 0.0):
+        self.phase, self.t0, self.until = phase, time.time(), (time.time() + until if until else 0.0)
+
+    def start(self, info: dict):
+        self.reset()
+        lang, tpl = info["lang"], info["tpl"]
+        now = time.time()
+        for n, (cid, kind, name, parent, pos) in enumerate(info.get("existing") or []):
+            # what is on the server right now slides in quickly, top to bottom
+            self.items[cid] = [kind, clean(name), parent, pos, now + min(n, 40) * 0.025, 0.0, False]
+        self.steps = list(self.BUILD_STEPS) + ["step_builtin" if info["builder"] else "step_commands"]
+        self.labels = {k: clean(core.tt(lang, tpl, k)).rstrip(".… ") for k in self.steps}
+        self.name = info["name"]
+        self.icon = circle_image(info.get("icon"), 40, initials(self.name), ACCENT)
+        self.set("build")
+
+    def step(self, key: str):
+        if self.phase == "build" and key in self.steps:
+            self.step_i, self.step_t = self.steps.index(key), time.time()
+
+    def event(self, kind: str, data):
+        """A live event from the bot: a channel made / deleted, a role, the new name and icon."""
+        if self.phase != "build":
+            return
+        now = time.time()
+        if kind == "channel":
+            cid, ck, name, parent, pos = data
+            born = max(now, self.last_born + 0.09)  # several at once still appear one after another
+            self.last_born = born
+            self.items[cid] = [ck, clean(name), parent, pos, born, 0.0, True]
+        elif kind == "delete" and data in self.items:
+            self.items[data][5] = now
+        elif kind == "role":
+            self.roles.append((clean(data[0]), int(data[1]), now))
+        elif kind == "guild":
+            self.name = data[0] or self.name
+            if data[1]:
+                self.icon = circle_image(data[1], 40, initials(self.name), ACCENT)
+
+    def rows(self, now: float) -> list[int]:
+        """The channel list in Discord's order: loose channels, then each category with its channels
+        (text first, then voice). Only what has already appeared; deleted ones stay for their fade-out."""
+        live = {i: it for i, it in self.items.items() if it[4] <= now and (not it[5] or now - it[5] < 0.5)}
+        for i in [i for i, it in self.items.items() if it[5] and now - it[5] >= 0.5]:
+            del self.items[i]
+        key = lambda i: (live[i][0] == "🔊", live[i][3])  # noqa: E731
+        cats = sorted((i for i, it in live.items() if it[0] == "cat"), key=lambda i: live[i][3])
+        loose = sorted((i for i, it in live.items() if it[0] != "cat" and it[2] not in live), key=key)
+        out = list(loose)
+        for c in cats:
+            out.append(c)
+            out += sorted((i for i, it in live.items() if it[0] != "cat" and it[2] == c), key=key)
+        return out
+
+    def counts(self) -> tuple[int, int, int, int]:
+        new = [it for it in self.items.values() if it[6] and not it[5]]
+        return (sum(1 for it in new if it[0] == "cat"), sum(1 for it in new if it[0] in ("#", "💬")),
+                sum(1 for it in new if it[0] == "🔊"), len(self.roles))
+
+    def finish(self, name: str):
+        if self.phase != "build":
+            return
+        self.name = name or self.name
+        self.step_i = len(self.steps)
+        self.set("done", 9)
+        colors = [ACCENT, PINK, LINK, OK, WARN, "#ffffff", ACCENT_HOVER, PINK_HOVER]
+        for _ in range(150):  # confetti: bursts from both lower corners + a rain from the top
+            side = random.random()
+            if side < 0.35:
+                x, y, vx, vy = 0.0, 1.0, random.uniform(0.25, 0.75), random.uniform(-1.5, -0.8)
+            elif side < 0.7:
+                x, y, vx, vy = 1.0, 1.0, -random.uniform(0.25, 0.75), random.uniform(-1.5, -0.8)
+            else:
+                x, y, vx, vy = random.random(), -random.uniform(0, 0.6), random.uniform(-0.1, 0.1), random.uniform(0, 0.2)
+            self.parts.append([x, y, vx, vy, random.choice(colors), random.uniform(0, 6.3), random.uniform(6, 11)])
+
+    # how far the build is (0…1): each step owns an equal part of the bar and creeps through it
+    def goal(self, now: float) -> float:
+        if self.phase == "done":
+            return 1.0
+        n = max(1, len(self.steps))
+        if self.step_i < 0:
+            return 0.02
+        tau = self.TAU.get(self.steps[min(self.step_i, n - 1)], 5)
+        return min(1.0, (self.step_i + 0.92 * (1 - math.exp(-(now - self.step_t) / tau))) / n)
+
+
+
+class BuildShow(tk.Canvas):
+    """The animated card: a Discord-like server on the left that fills with channels, the steps on the right."""
+    H = 300
+
+    def __init__(self, master, anim: BuildAnim):
+        super().__init__(master, bg=PANEL, height=self.H, highlightthickness=0, bd=0)
+        self.a = anim
+        self.f_title = tkfont.Font(family=HEAD, size=15, weight="bold")
+        self.f_row = tkfont.Font(family=UI, size=10)
+        self.f_cat = tkfont.Font(family=UI, size=8, weight="bold")
+        self.f_small = tkfont.Font(family=UI, size=9)
+        self.f_head = tkfont.Font(family=UI, size=10, weight="bold")
+        self.last = time.time()
+        self.bind("<Button-1>", lambda _e: self.a.phase in ("done", "fail", "online") and self.a.set("idle"))
+
+    def fit(self, text: str, font, width: int) -> str:
+        if font.measure(text) <= width:
+            return text
+        while text and font.measure(text + "…") > width:
+            text = text[:-1]
+        return text + "…"
+
+    def draw(self):
+        now = time.time()
+        dt, self.last = min(0.1, now - self.last), now
+        a, W, H = self.a, self.winfo_width(), self.H
+        self.delete("all")
+        if W < 300:
+            return
+        t = now - a.t0
+        a.p += (a.goal(now) - a.p) * min(1.0, dt * (6 if a.phase == "done" else 3))
+        # soft neon glow in the background
+        for i in range(5):
+            r = 140 + i * 40 + 12 * math.sin(now * 1.3 + i)
+            self.create_oval(W * 0.72 - r, H * 0.5 - r * 0.6, W * 0.72 + r, H * 0.5 + r * 0.6, outline="",
+                             fill=_mix(PANEL, ACCENT if i % 2 else PINK, 0.05 - i * 0.008))
+        left = min(600, int(W * 0.56))
+        self.draw_server(14, 14, left, H - 14, now, t)
+        self.draw_side(left + 26, 18, W - 22, H - 18, now, t)
+        if a.parts:
+            self.draw_confetti(W, H, dt, now)
+
+    # ── left: the server as Discord shows it ──
+    def draw_server(self, x1, y1, x2, y2, now, t):
+        a = self.a
+        canvas_round(self, x1, y1, x2, y2, 14, fill=SIDE, outline=EDGE)
+        # server rail
+        rail = x1 + 58
+        self.create_rectangle(x1 + 10, y1 + 1, rail, y2 - 1, fill=_mix(SIDE, "#000000", 0.35), outline="")
+        cx, cy = (x1 + 10 + rail) / 2, y1 + 34
+        busy = a.phase in ("connect", "build")
+        if busy:  # a pulsing ring around the server that is being built
+            for k in range(2):
+                ph = ((now * 0.9 + k * 0.5) % 1.0)
+                r = 22 + ph * 12
+                self.create_oval(cx - r, cy - r, cx + r, cy + r, outline=_mix(ACCENT, SIDE, ph), width=2)
+        self.create_rectangle(x1 + 10, cy - 10, x1 + 13, cy + 10, fill=FG, outline="")
+        if a.icon is not None and a.phase in ("build", "done", "fail"):
+            self.create_image(cx, cy, image=a.icon)
+        else:
+            canvas_round(self, cx - 20, cy - 20, cx + 20, cy + 20, 14, fill=ACCENT, outline="")
+            self.create_text(cx, cy, text="GZ", fill="white", font=self.f_head)
+        for k in range(3):  # other servers (grey)
+            yy = cy + 54 + k * 48
+            if yy + 20 < y2 - 6:
+                self.create_oval(cx - 18, yy - 18, cx + 18, yy + 18, fill=_mix(SIDE, FG, 0.08), outline="")
+        # channel column
+        cx1, cx2 = rail + 12, x2 - 12
+        name = a.name if a.phase in ("build", "done", "fail") else "Discord"
+        self.create_text(cx1, y1 + 20, text=self.fit(name, self.f_head, cx2 - cx1), anchor="w", fill=FG,
+                         font=self.f_head)
+        self.create_line(rail + 1, y1 + 38, x2 - 1, y1 + 38, fill=_mix(SIDE, FG, 0.07))
+        top, bottom, rh = y1 + 48, y2 - 50, 19
+        self.draw_walker(cx1 - 4, cx2, y2 - 8, now)
+        rows = a.rows(now) if a.phase in ("build", "done", "fail") else []
+        if not rows:
+            for k in range(int((bottom - top) / rh)):  # «loading» skeleton with a moving shine
+                yy = top + k * rh + 5
+                w = (cx2 - cx1) * (0.45 + 0.4 * ((k * 37) % 10) / 10) - (30 if k % 4 == 0 else 0)
+                shine = 0.5 + 0.5 * math.sin(now * 4 - k * 0.6)
+                x0 = cx1 + (0 if k % 4 == 0 else 14)
+                canvas_round(self, x0, yy, x0 + w, yy + 9, 4, fill=_mix(SIDE, FG, 0.05 + 0.06 * shine), outline="")
+            return
+        # follow what the bot touches right now: the newest channel (or the one being deleted)
+        focus = max(range(len(rows)), key=lambda i: max(a.items[rows[i]][4], a.items[rows[i]][5]))
+        vis = int((bottom - top) / rh)
+        want = min(max(0, focus - vis + 3), max(0, len(rows) - vis)) * rh
+        a.scroll += (want - a.scroll) * 0.18
+        newest_y = None
+        for i, cid in enumerate(rows):
+            y = top + i * rh - a.scroll
+            if y < top - 2 or y > bottom - rh + 4:
+                continue
+            kind, text, _parent, _pos, born, died, new = a.items[cid]
+            k = min(1.0, (now - born) / 0.35)  # fade + slide in
+            ease = 1 - (1 - k) ** 3
+            if died:  # deleted: turns red and slides away
+                gone = min(1.0, (now - died) / 0.5)
+                ease = 1 - gone
+            x = cx1 + (0 if kind == "cat" else 10) + 18 * (1 - ease) * (-1 if died else 1)
+            if died:
+                canvas_round(self, cx1 - 4, y + 2, cx2, y + rh - 2, 5, fill=_mix(SIDE, ERR, 0.35 * ease), outline="")
+            elif k < 1 and new:  # a glowing «brick» lands first
+                canvas_round(self, x - 2, y + 2, x + min(cx2 - x, 60 + 120 * ease), y + rh - 3, 5,
+                             fill=_mix(SIDE, ACCENT, 0.5 * (1 - ease) + 0.1), outline="")
+            fresh = new and now - born < 1.5 and not died
+            if kind == "cat":
+                self.create_text(x, y + rh / 2 + 1, anchor="w", fill=_mix(SIDE, FG if fresh else DIM, ease),
+                                 font=self.f_cat, text=self.fit("▾ " + text.upper(), self.f_cat, cx2 - x - 50))
+            else:
+                mark = {"🔊": "🔊", "💬": "💬"}.get(kind, "#")
+                self.create_text(x, y + rh / 2, anchor="w", fill=_mix(SIDE, DIM, ease), font=self.f_row, text=mark)
+                self.create_text(x + 20, y + rh / 2, anchor="w", font=self.f_row,
+                                 fill=_mix(SIDE, ERR if died else FG if fresh else MUTED, ease),
+                                 text=self.fit(text, self.f_row, cx2 - x - 64))
+            if new and not died and i == focus:
+                newest_y = y + rh / 2
+        if newest_y is not None and a.phase in ("build", "done"):
+            hit = int(now / 0.2) % 2 if a.phase == "build" else 0
+            pose = "hammer" if a.phase == "build" else "cheer"
+            bounce = abs(math.sin(now * 6)) * 8 if a.phase == "done" else 0
+            img = cat_image("grey", pose, hit, px=40, flip=True)
+            if img:
+                self.create_image(cx2 - 4, newest_y + 6 - bounce, image=img, anchor="se")
+            if hit:  # sparks where the hammer hits
+                sx, sy = cx2 - 39, newest_y + 3
+                for k in range(4):
+                    ang = now * 9 + k * 1.57
+                    self.create_line(sx, sy, sx + 7 * math.cos(ang), sy + 7 * math.sin(ang), fill=HAT, width=2)
+
+    def draw_walker(self, x1, x2, floor, now):
+        """A ginger cat walks back and forth under the channels, carrying bricks (jumps for joy when done)."""
+        a = self.a
+        self.create_line(x1, floor + 1, x2, floor + 1, fill=_mix(SIDE, FG, 0.08), dash=(4, 3))
+        span = max(1.0, x2 - x1 - 40)
+        pos = (now * 38) % (2 * span)
+        right = pos < span
+        x = x1 + 20 + (pos if right else 2 * span - pos)
+        if a.phase == "done":
+            img = cat_image("ginger", "cheer", 0, px=40, flip=False)
+            y = floor - abs(math.sin(now * 5)) * 12
+            x = (x1 + x2) / 2
+        else:
+            brick = ACCENT if a.phase == "build" else None
+            img = cat_image("ginger", "walk", int(now / 0.16) % 2, brick, px=40, flip=not right)
+            y = floor - abs(math.sin(now * 12.5)) * 1.5
+        if img:
+            self.create_image(x, y, image=img, anchor="s")
+
+    # ── right: what is happening ──
+    def draw_side(self, x1, y1, x2, y2, now, t):
+        a = self.a
+        bob = 3 * math.sin(now * 3)
+        if a.phase == "connect":
+            emoji, title, color = "🔌", tr("gui_anim_connect"), FG
+        elif a.phase == "online":
+            emoji, title, color = "✅", clean(tr("gui_status_on")).lstrip("⚪🟡🟢 "), FG
+        elif a.phase == "done":
+            emoji, title, color = "🎉", tr("gui_anim_done", name=a.name), FG
+        elif a.phase == "fail":
+            emoji, title, color = "⚠️", tr("gui_anim_fail"), ERR
+        else:
+            i = min(max(a.step_i, 0), len(a.steps) - 1)
+            emoji, title, color = "🏗️", a.labels.get(a.steps[i], ""), FG
+        img = emoji_image(clean(emoji), 34)
+        if a.phase in ("connect", "build"):  # dots orbiting the emoji
+            for k in range(3):
+                ang = now * 3.2 + k * 2.09
+                ox, oy = x1 + 20 + 27 * math.cos(ang), y1 + 22 + bob + 27 * math.sin(ang)
+                self.create_oval(ox - 3, oy - 3, ox + 3, oy + 3, fill=(ACCENT, PINK, LINK)[k], outline="")
+        if img:
+            self.create_image(x1 + 20, y1 + 22 + (bob if a.phase in ("connect", "build") else 0), image=img)
+        tx = x1 + 58
+        self.create_text(tx, y1 + 22, anchor="w", fill=color, font=self.f_title,
+                         text=self.fit(clean(title), self.f_title, x2 - tx))
+        # progress bar: neon gradient, a shine running over it
+        by, bh = y1 + 64, 12
+        canvas_round(self, x1, by, x2, by + bh, 6, fill=TRACK, outline="")
+        bw = x2 - x1
+        if a.phase == "connect":  # unknown length → a piece sliding back and forth
+            ph = (math.sin(now * 2.4) + 1) / 2
+            s1 = x1 + ph * bw * 0.7
+            canvas_round(self, s1, by, s1 + bw * 0.3, by + bh, 6, fill=ACCENT, outline="")
+        else:
+            p = 1.0 if a.phase == "online" else a.p
+            fw = max(bh, bw * p)
+            seg = 28
+            for k in range(seg):  # the gradient
+                sx1, sx2 = x1 + fw * k / seg, x1 + fw * (k + 1) / seg + 1
+                canvas_round(self, sx1, by, sx2, by + bh, 6 if k in (0, seg - 1) else 0,
+                             fill=_mix(ACCENT, PINK, k / seg), outline="")
+            if a.phase == "build":
+                sh = x1 + ((now * 0.6) % 1.2 - 0.1) * fw
+                if x1 < sh < x1 + fw - 10:
+                    self.create_rectangle(sh, by + 2, min(sh + 26, x1 + fw - 4), by + bh - 2, outline="",
+                                          fill=_mix(PINK, "#ffffff", 0.35))
+            if a.phase != "online":
+                self.create_text(x2, by + bh + 12, anchor="e", fill=MUTED, font=self.f_small,
+                                 text=f"{round(p * 100)}%")
+            if a.phase in ("build", "done"):  # a black cat pushes the end of the bar forward
+                done = a.phase == "done"
+                img = cat_image("white", "cheer" if done else "walk", int(now / 0.18) % 2, px=28)
+                if img:
+                    hop = abs(math.sin(now * 5)) * 7 if done else abs(math.sin(now * 11)) * 1.2
+                    self.create_image(min(x1 + fw, x2 - 8) - 2, by + 3 - hop, image=img, anchor="se")
+        # the steps checklist
+        if a.steps and a.phase in ("build", "done", "fail"):
+            yy = by + bh + 14
+            for k, key in enumerate(a.steps):
+                y = yy + k * 19
+                if y > y2 - 30:
+                    break
+                done = k < a.step_i or a.phase == "done"
+                cur = k == a.step_i and a.phase == "build"
+                if done:
+                    self.create_text(x1 + 6, y, text="✓", fill=OK, font=self.f_head)
+                elif cur:
+                    r = 4 + 1.5 * math.sin(now * 6)
+                    self.create_oval(x1 + 6 - r, y - r, x1 + 6 + r, y + r, fill=PINK, outline="")
+                else:
+                    self.create_oval(x1 + 3, y - 3, x1 + 9, y + 3, outline=FAINT, width=1)
+                self.create_text(x1 + 20, y, anchor="w", font=self.f_small,
+                                 fill=FG if cur else (MUTED if done else FAINT),
+                                 text=self.fit(a.labels.get(key, key), self.f_small, x2 - x1 - 70))
+            # the roles the bot really made, as coloured pills (newest last, the latest ones that fit)
+            ry = yy + len(a.steps) * 19 + 4
+            if a.roles and ry < y2 - 40:
+                self.create_text(x1, ry, anchor="w", fill=DIM, font=self.f_cat, text=tr("gui_roles").upper())
+                pills, x, line, lines = [], x1 + self.f_cat.measure(tr("gui_roles").upper()) + 10, 0, 2
+                for name, color, born in reversed(a.roles):
+                    w = self.f_small.measure(name) + 24
+                    if x + w > x2:
+                        line += 1
+                        x = x1
+                        if line >= lines or ry + line * 22 > y2 - 30:
+                            break
+                    pills.append((x, ry + line * 22, w, name, color, born))
+                    x += w + 6
+                for x, y, w, name, color, born in pills:
+                    k = min(1.0, (now - born) / 0.3)
+                    ease = 1 - (1 - k) ** 3
+                    col = f"#{color:06x}" if color else MUTED
+                    canvas_round(self, x, y - 9, x + w * ease, y + 9, 9, fill=_mix(PANEL, CHIP, ease), outline="")
+                    if k > 0.5:
+                        self.create_oval(x + 7, y - 4, x + 15, y + 4, fill=col, outline="")
+                        self.create_text(x + 19, y, anchor="w", font=self.f_small, fill=_mix(PANEL, FG, ease),
+                                         text=name)
+            # real counters: what the bot has made so far
+            c, tx_, v, r = a.counts()
+            text = tr("gui_preview_hint", c=c, t=tx_, v=v, r=r)
+            self.create_text(x1, y2 - 6, anchor="w", fill=DIM, font=self.f_small, text=clean(text))
+        elif a.phase == "connect":
+            self.create_text(x1, by + bh + 26, anchor="nw", fill=DIM, font=self.f_small, width=x2 - x1,
+                             text=clean(tr("gui_status_starting")).lstrip("⚪🟡🟢 "))
+
+    def draw_confetti(self, W, H, dt, now):
+        alive = []
+        for pt in self.a.parts:
+            pt[3] += 1.1 * dt  # gravity
+            pt[0] += pt[2] * dt
+            pt[1] += pt[3] * dt
+            pt[2] *= 0.99
+            if pt[1] < 1.15:
+                alive.append(pt)
+            x, y, w = pt[0] * W, pt[1] * H, pt[6] * abs(math.sin(now * 7 + pt[5]))
+            if pt[5] > 4.5:  # some are round
+                self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=pt[4], outline="")
+            else:
+                self.create_rectangle(x - w / 2, y - 2.5, x + w / 2 + 1, y + 2.5, fill=pt[4], outline="")
+        self.a.parts = alive
+
+
+
 class App(tk.Tk):
     PAGES = ("gui_tab_bot", "gui_tab_guild", "gui_tab_design", "gui_tab_run")
     PAGE_EMOJI = ("🤖", "🏠", "🎨", "🚀")
@@ -1079,6 +1648,10 @@ class App(tk.Tk):
         self.built: tuple[str, bool] | None = None  # (server name, builder) → «server ready» banner
         self.events: queue.Queue = queue.Queue()
         core.ON_BUILT = lambda name, builder: self.events.put((name, builder))
+        self.anim = BuildAnim()  # the build animation on the «Run» page
+        self.steps: queue.Queue = queue.Queue()
+        core.ON_STEP = lambda step, info: self.steps.put((step, info))
+        self._anim_running = False
 
         apply_theme(CONFIG.get("theme"))
         self.configure(bg=BG)
@@ -1089,6 +1662,8 @@ class App(tk.Tk):
         for n in range(4):
             self.bind_all(f"<Control-Key-{n + 1}>", lambda _e, n=n: self.show_page(n))
         self.bind_all("<F5>", lambda _e: self.stop_bot() if self.status != "off" else self.start_bot())
+        self.set_alpha(0.0)  # appears softly once it is drawn
+        self.after(40, lambda: (self.update(), self.fade_in()))
         self.after(100, self.pump)
         if self.token.get().count(".") == 2:
             self.after(300, self.check_token)
@@ -1143,10 +1718,19 @@ class App(tk.Tk):
             _IMG_CACHE[key] = ImageTk.PhotoImage(neon_pil(26, 26, 13))
         return _IMG_CACHE[key]
 
-    def neon_line(self, label: tk.Label, width: int):
+    def neon_line(self, label: tk.Label, width: int, part: float = 1.0):
         if Image is None or width < 10:
             return
-        key = ("nline", width, ACCENT, PINK)
+        self._line_w = width
+        part = round(part * 12) / 12
+        key = ("nline", width, ACCENT, PINK, part)
+        if key not in _IMG_CACHE and part < 1:
+            self.neon_line(label, width)  # the full line first, then a cut of it
+            full = _IMG_CACHE[("nline_pil", width, ACCENT, PINK)]
+            cut = Image.new("RGBA", full.size, (0, 0, 0, 0))
+            w = max(1, round(width * part))
+            cut.paste(full.crop((0, 0, w, full.height)), (0, 0))
+            _IMG_CACHE[key] = ImageTk.PhotoImage(cut)
         if key not in _IMG_CACHE:
             im = Image.new("RGBA", (width, 6), (0, 0, 0, 0))
             core_line = Image.composite(Image.new("RGBA", (width, 2), ACCENT), Image.new("RGBA", (width, 2), PINK),
@@ -1157,6 +1741,7 @@ class App(tk.Tk):
             halo.paste(core_line, (0, 2))
             im.alpha_composite(halo.filter(ImageFilter.GaussianBlur(2)))
             im.alpha_composite(halo)
+            _IMG_CACHE[("nline_pil", width, ACCENT, PINK)] = im
             _IMG_CACHE[key] = ImageTk.PhotoImage(im)
         label.configure(image=_IMG_CACHE[key], height=6)
 
@@ -1216,9 +1801,13 @@ class App(tk.Tk):
         """Small message at the bottom of the window that disappears by itself."""
         t = tk.Label(self, text=clean(text), bg=TOAST, fg="white", font=(UI, 11, "bold"), padx=16, pady=9,
                      highlightthickness=1, highlightbackground=color)
-        t.place(relx=0.6, rely=1.0, y=-24, anchor="s")
+        t.place(relx=0.6, rely=1.0, y=40, anchor="s")
         t.lift()
-        self.after(1800, t.destroy)
+        tween(t, ("toast", id(t)), 260, lambda k: t.place_configure(y=40 - 64 * k))
+
+        def away():
+            tween(t, ("toast", id(t)), 220, lambda k: t.place_configure(y=-24 + 64 * k), t.destroy)
+        self.after(1800, away)
 
     # ───────────────────────── layout ─────────────────────────
     def build(self):
@@ -1237,10 +1826,17 @@ class App(tk.Tk):
         line = tk.Label(head, bg=BG, bd=0)  # thin purple → pink neon line, like on the banner
         line.pack(fill="x", pady=(12, 0))
         line.bind("<Configure>", lambda e: self.neon_line(line, e.width))
+        self.title_line = line
         self.body = tk.Frame(self.main, bg=BG, padx=28)
         self.body.pack(fill="both", expand=True, pady=(0, 18))
         self.nav_state = self._hero_key = None
         self.pages = [self.page_bot(), self.page_guild(), self.page_design(), self.page_run()]
+        for p in self.pages:  # all pages lie on top of each other; show_page raises one (no re-layout)
+            p.place(x=0, y=0, relwidth=1, relheight=1)
+        # a cover that slides off the new page like a curtain, with a neon edge (cheap: one widget moves)
+        self.cover = tk.Frame(self.body, bg=BG, bd=0, highlightthickness=0)
+        tk.Frame(self.cover, bg=ACCENT, width=3, bd=0).place(x=0, y=0, relheight=1)
+        tk.Frame(self.cover, bg=_mix(ACCENT, BG, 0.6), width=6, bd=0).place(x=3, y=0, relheight=1)
         self.refresh_bot_ui()
         self.refresh_guild_ui()
         self.show_page(self.page_idx)
@@ -1315,18 +1911,15 @@ class App(tk.Tk):
         for name in THEMES:
             c = theme_colors(name)
             on = name == current
-            img = None
-            if Image is not None:
-                img = _IMG_CACHE.get(("dot", name))
-                if img is None:
-                    img = _IMG_CACHE[("dot", name)] = ImageTk.PhotoImage(neon_pil(20, 20, 10, c["ACCENT"], c["PINK"]))
+            img = theme_dot(name, "on" if on else "off")
             dot = tk.Label(row, image=img or "", text="" if img else "●", fg=c["ACCENT"], bg=SIDE, cursor="hand2",
-                           bd=0, highlightthickness=2, highlightbackground=FG if on else SIDE, padx=1, pady=1)
-            dot.pack(side="left", padx=(0, 6))
+                           bd=0, highlightthickness=0, padx=0, pady=0, takefocus=0)
+            dot.pack(side="left", padx=(0, 3))
             dot.bind("<Button-1>", lambda _e, n=name: self.change_theme(n))
-            dot.bind("<Enter>", lambda _e, d=dot, n=name: n != current and d.configure(highlightbackground=DIM))
-            dot.bind("<Leave>", lambda _e, d=dot, n=name: d.configure(
-                highlightbackground=FG if n == current else SIDE))
+            if img:
+                dot.bind("<Enter>", lambda _e, d=dot, n=name: n != current and d.configure(image=theme_dot(n, "hover")))
+                dot.bind("<Leave>", lambda _e, d=dot, n=name: d.configure(
+                    image=theme_dot(n, "on" if n == current else "off")))
 
     def author_card(self, parent):
         """«Author: iceroot404» with the GitHub avatar — click opens the GitHub profile."""
@@ -1373,9 +1966,20 @@ class App(tk.Tk):
         if state == self.nav_state:
             return
         self.nav_state = state
+        was = getattr(self, "_nav_active", None)
+        self._nav_active = (self.nav[0][0], self.page_idx)
         for n, (row, badge, name) in enumerate(self.nav):
             active = n == self.page_idx
-            self.paint_nav_row(row, active=active)
+            if active and was is not None and was[0] is self.nav[0][0] and was[1] != n:
+                def frame(t, row=row):
+                    bg = _mix(SIDE_HOVER, PANEL, round(t * 6) / 6)
+                    row.recolor(bg)
+                    for w in row.winfo_children():
+                        if w.winfo_manager() != "place":
+                            w.configure(bg=bg)
+                tween(self, "nav", 200, frame)
+            else:
+                self.paint_nav_row(row, active=active)
             if n == 3:
                 fill = {"on": OK, "starting": WARN}.get(self.status, ACCENT if active else CHIP)
                 text = "▶"
@@ -1394,12 +1998,28 @@ class App(tk.Tk):
         return [self.app_info is not None, in_guild, design, self.status == "on"]
 
     def show_page(self, n: int):
+        old = getattr(self, "_shown", None)
         self.page_idx = n
-        for i, p in enumerate(self.pages):
-            if i == n:
-                p.pack(fill="both", expand=True)
-            else:
-                p.pack_forget()
+        page = self.pages[n]
+        page.tkraise()
+        if getattr(page, "wheel", None):
+            self.bind_all("<MouseWheel>", page.wheel)
+        moving = old is not None and old[0] is self.pages[0] and old[1] != n and self.winfo_viewable()
+        self._shown = (self.pages[0], n)
+        if moving:
+            cover = self.cover
+            width = max(1, self.body.winfo_width() - 56)
+            cover.place(x=0, y=0, width=width, relheight=1)
+            cover.tkraise()
+
+            def frame(t):
+                cover.place_configure(x=round(width * t), width=max(1, round(width * (1 - t))))
+                pad = round(18 * (1 - t))
+                self.page_title.pack_configure(padx=(pad, 0))
+                self.page_sub.pack_configure(padx=(pad, 0))
+                if getattr(self, "_line_w", 0):
+                    self.neon_line(self.title_line, self._line_w, 0.15 + 0.85 * t)
+            tween(self, "page", 240, frame, cover.place_forget)
         title = f"{self.PAGE_EMOJI[n]} {step_name(self.PAGES[n])}"
         img = glow_text(title, 30)
         if img:
@@ -1437,8 +2057,9 @@ class App(tk.Tk):
         canvas.pack(side="left", fill="both", expand=True)
 
         def wheel(e):
-            if sb.winfo_ismapped():
+            if sb.winfo_ismapped() and self.pages[getattr(self, "page_idx", 0)] is page:
                 canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+        page.wheel = wheel
         canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", wheel))
         canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
         return page, inner, foot
@@ -1875,12 +2496,14 @@ class App(tk.Tk):
         def work():
             icon = core.read_picture(own["icon"]) or core.art.make_icon(tpl, title)
             banner = core.read_picture(own["banner"]) or core.art.make_banner(title, tag, tpl)
-            return icon, banner
+            # the strip on top of the «Run» page always shows the DS GameZone banner with the robot
+            strip = core.art.make_banner(title, tag, "gaming")
+            return icon, banner, strip
 
         def done(res):
             if isinstance(res, Exception) or key != self._art_key or not self.winfo_exists():
                 return
-            icon, banner = res
+            icon, banner, strip = res
             try:
                 im = Image.open(io.BytesIO(icon)).convert("RGBA").resize((96 * 3, 96 * 3), Image.LANCZOS)
                 mask = Image.new("L", im.size, 0)
@@ -1888,7 +2511,7 @@ class App(tk.Tk):
                 im.putalpha(mask)
                 self.pics["art_icon"] = ImageTk.PhotoImage(im.resize((96, 96), Image.LANCZOS))
                 bn = Image.open(io.BytesIO(banner)).convert("RGBA")
-                self.banner_src = bn.copy()  # the big strip on the «Run» page
+                self.banner_src = Image.open(io.BytesIO(strip)).convert("RGBA")  # the big strip on the «Run» page
                 bn.thumbnail((320, 180), Image.LANCZOS)
                 self.pics["art_banner"] = ImageTk.PhotoImage(bn)
             except Exception:  # noqa: BLE001
@@ -2339,8 +2962,12 @@ class App(tk.Tk):
         self.start_btn = RButton(hero, deco("🚀", tr("gui_start").lstrip("▶ ")), self.start_bot, kind="success", min_width=190)
         self.stop_btn = RButton(hero, deco("⏹", tr("gui_stop").lstrip("■ ")), self.stop_bot, kind="danger", min_width=190)
 
+        self.show_wrap = round_corners(tk.Frame(page, bg=PANEL), 14)
+        self.show = BuildShow(self.show_wrap, self.anim)
+        self.show.pack(fill="x")
         tiles = tk.Frame(page, bg=BG)
         tiles.pack(fill="x", pady=(0, 12))
+        self.show_before = tiles
         self.tiles = {}
         for i, (key, icon) in enumerate((("gui_servers", "🌐"), ("gui_ping", "📶"), ("gui_uptime", "⏱"))):
             tiles.columnconfigure(i, weight=1, uniform="t")
@@ -2353,6 +2980,7 @@ class App(tk.Tk):
 
         acts = tk.Frame(page, bg=BG)
         acts.pack(fill="x", pady=(0, 12))
+        self.show_after = acts
         RButton(acts, "🔗 " + tr("gui_copy_invite"), self.copy_invite).pack(side="left")
         RButton(acts, deco("💬", tr("gui_open_discord")) + "  ↗", self.open_discord).pack(side="left", padx=8)
         RButton(acts, "← " + step_name("gui_tab_design"), lambda: self.show_page(2), kind="ghost").pack(side="right")
@@ -2382,7 +3010,41 @@ class App(tk.Tk):
         layout_proof_shortcuts(self.log)
         self.append_log(self.log_text, remember=False)
         self.show_banner()
+        self.anim_tick()
         return page
+
+    # ── the build animation ──
+    def anim_set(self, phase: str, until: float = 0.0):
+        self.anim.set(phase, until)
+        self.anim_tick()
+
+    def anim_tick(self):
+        """Draws the next frame (~30 per second) while there is something to show; hides the card after."""
+        a, wrap = self.anim, getattr(self, "show_wrap", None)
+        if a.phase != "idle" and a.until and time.time() > a.until:
+            a.set("idle")
+        if wrap is None or not wrap.winfo_exists():
+            return
+        if a.phase == "idle":
+            if wrap.winfo_manager():
+                wrap.pack_forget()
+                self.show_before.pack(fill="x", pady=(0, 12), before=self.show_after)
+                self.paint_run_banner()
+            return
+        if not wrap.winfo_manager():
+            self.show_before.pack_forget()
+            wrap.pack(fill="x", pady=(0, 12), before=self.show_after)
+        if self._anim_running:
+            return
+        self._anim_running = True
+        try:
+            if getattr(self, "page_idx", 0) == 3:  # draw only when the page is on screen
+                self.show.draw()
+        finally:
+            self._anim_running = False
+        if getattr(self, "_anim_after", None):
+            self.after_cancel(self._anim_after)
+        self._anim_after = self.after(33, self.anim_tick)
 
     def paint_run_banner(self, width: int = 0):
         """Cuts a wide strip out of the middle of the banner (where the server name is) and rounds its corners."""
@@ -2500,7 +3162,23 @@ class App(tk.Tk):
             self.append_log("".join(chunks))
         try:
             while True:
+                step, info = self.steps.get_nowait()
+                if step == "start":
+                    self.anim.start(info)
+                    self.anim_tick()
+                elif step in ("channel", "delete", "role", "guild"):
+                    self.anim.event(step, info)
+                elif step == "fail":
+                    if self.anim.phase == "build":
+                        self.anim_set("fail", 7)
+                else:
+                    self.anim.step(step)
+        except queue.Empty:
+            pass
+        try:
+            while True:
                 self.built = self.events.get_nowait()
+                self.anim.finish(self.built[0])
                 self.show_banner()
                 self.show_page(3)
         except queue.Empty:
@@ -2509,12 +3187,22 @@ class App(tk.Tk):
         if self.status == "starting" and client is not None and client.is_ready():
             self.status = "on"
             self.started_at = time.time()
+            if self.anim.phase == "connect":
+                self.anim_set("online", 3)
         alive = self.thread is not None and self.thread.is_alive()
         if not alive and self.status != "off":
             self.status = "off"
+            if self.anim.phase in ("connect", "online"):
+                self.anim_set("idle")
+            elif self.anim.phase == "build":
+                self.anim_set("fail", 7)
             self.check_token()  # the bot may have left the server (Builder) → refresh
         self.refresh_status()
-        self.after(150, self.pump)
+        if self.status != "off" and self.status_dot.winfo_exists():
+            base = WARN if self.status == "starting" else OK
+            speed = 5.0 if self.status == "starting" else 2.2
+            self.status_dot.configure(fg=_mix(base, PANEL, 0.6 * (1 + math.sin(time.time() * speed)) / 2))
+        self.after(60 if self.status != "off" else 150, self.pump)
 
     def refresh_status(self):
         key, color = {"off": ("gui_status_off", DIM), "starting": ("gui_status_starting", WARN),
@@ -2551,23 +3239,44 @@ class App(tk.Tk):
         self.refresh_nav()
 
     # ───────────────────────── actions ─────────────────────────
+    def set_alpha(self, value: float):
+        try:
+            self.attributes("-alpha", value)
+        except tk.TclError:  # some Linux window managers can't do it — no fade then
+            pass
+
+    def fade_in(self, start: float = 0.0):
+        self.set_alpha(start)
+        tween(self, "fade", 320, lambda t: self.set_alpha(start + (1 - start) * t))
+
+    def fade_rebuild(self, work):
+        """Dims the window, rebuilds it (theme / language) and brings it back — no hard flash."""
+        def done():
+            work()
+            self.update_idletasks()
+            self.fade_in(0.25)
+        tween(self, "fade", 120, lambda t: self.set_alpha(1 - 0.75 * t), done)
+
     def change_language(self, code: str):
         CONFIG["language"] = code
         save()
-        self.build()
+        self.fade_rebuild(self.build)
 
     def change_theme(self, name: str):
         if name == (CONFIG.get("theme") or "neon"):
             return
         CONFIG["theme"] = name
         save()
-        apply_theme(name)
-        for key in [k for k in self.pics if k.startswith("gi") or k == "author_fallback"]:
-            del self.pics[key]  # letter circles were drawn in the old colours
-        self.configure(bg=BG)
-        self.style()
-        self.dark_title_bar()
-        self.build()
+
+        def work():
+            apply_theme(name)
+            for key in [k for k in self.pics if k.startswith("gi") or k == "author_fallback"]:
+                del self.pics[key]  # letter circles were drawn in the old colours
+            self.configure(bg=BG)
+            self.style()
+            self.dark_title_bar()
+            self.build()
+        self.fade_rebuild(work)
 
     def paste_token(self):
         try:
@@ -2726,6 +3435,7 @@ class App(tk.Tk):
             self.save_design(quiet=True)
         save()
         self.status = "starting"
+        self.anim_set("connect")
         self.refresh_status()
         self.show_page(3)
         print(tr("con_storage", path=PRIVATE))

@@ -789,5 +789,8 @@
   "gui_shortcuts": "Ctrl+1…4 — сторінки · F5 — запуск / зупинка",
   "gui_no_guilds": "Бота ще немає на жодному сервері — вставте ID свого сервера нижче.",
   "gui_selected_guild": "Вибрано",
-  "gui_author": "Автор"
+  "gui_author": "Автор",
+  "gui_anim_connect": "Підключаюся до Discord…",
+  "gui_anim_done": "Сервер «{name}» готовий!",
+  "gui_anim_fail": "Збирання зупинилося — подробиці в журналі нижче"
 }

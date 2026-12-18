@@ -789,5 +789,8 @@
   "gui_shortcuts": "Ctrl+1…4 —— 切换页面 · F5 —— 启动 / 停止",
   "gui_no_guilds": "机器人还没有加入任何服务器 —— 请在下方粘贴你的服务器 ID。",
   "gui_selected_guild": "已选择",
-  "gui_author": "作者"
+  "gui_author": "作者",
+  "gui_anim_connect": "正在连接 Discord…",
+  "gui_anim_done": "服务器「{name}」已搭建完成！",
+  "gui_anim_fail": "搭建已停止 —— 详情见下方日志"
 }

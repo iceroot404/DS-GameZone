@@ -789,5 +789,8 @@
   "gui_shortcuts": "Ctrl+1…4 — sayfalar · F5 — başlat / durdur",
   "gui_no_guilds": "Bot henüz hiçbir sunucuda değil — sunucu ID'nizi aşağıya yapıştırın.",
   "gui_selected_guild": "Seçili",
-  "gui_author": "Yazar"
+  "gui_author": "Yazar",
+  "gui_anim_connect": "Discord'a bağlanılıyor…",
+  "gui_anim_done": "«{name}» sunucusu hazır!",
+  "gui_anim_fail": "Kurulum durdu — ayrıntılar aşağıdaki kayıtta"
 }
