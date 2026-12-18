@@ -53,12 +53,69 @@ def pick_fonts() -> tuple[str, str, str]:
 
 UI, HEAD, MONO = pick_fonts()  # text · big titles · log
 
-# Dark neon-purple palette — the same colours as the GZ logo and the banner
-SIDE, BG, PANEL, FIELD = "#0a0614", "#120c22", "#1b1333", "#0d0819"
-FG, MUTED, DIM = "#f5f0ff", "#bdb2dc", "#8578ad"
-ACCENT, ACCENT_HOVER, OK, WARN, ERR, LINK = "#8b5cf6", "#9f75ff", "#23a55a", "#f0b232", "#f23f43", "#e08cff"
-PINK = "#d946ef"  # second colour of the neon gradient (purple → pink)
-CHIP, CHIP_HOVER, EDGE = "#271c45", "#33255a", "#2f2352"
+OK, WARN, ERR = "#23a55a", "#f0b232", "#f23f43"  # the same in every theme
+
+# Colour themes of the window. «neon» = the dark neon-purple of the GZ logo and the banner.
+# ACCENT → PINK is the neon gradient; the other shades are worked out from these (see apply_theme).
+THEMES: dict[str, dict[str, str]] = {
+    "neon": dict(SIDE="#0a0614", BG="#120c22", PANEL="#1b1333", FIELD="#0d0819", FG="#f5f0ff", MUTED="#bdb2dc",
+                 DIM="#8578ad", ACCENT="#8b5cf6", ACCENT_HOVER="#9f75ff", LINK="#e08cff", PINK="#d946ef",
+                 CHIP="#271c45", CHIP_HOVER="#33255a", EDGE="#2f2352",
+                 SEL="#2c1d55", ACCENT_PRESS="#7341e6", RAISED="#3e2f6b", FAINT="#6e6294", FAINT2="#5f5385",
+                 TRACK="#3b2c66", SIDE_HOVER="#160f29", TOAST="#221838", SOFT="#e6ddff", PINK_PRESS="#c026d3",
+                 PINK_HOVER="#e879f9", LIGHT="#e9d5ff"),
+    "ocean": dict(SIDE="#050b16", BG="#0a1424", PANEL="#111f36", FIELD="#071020", FG="#eef6ff", MUTED="#a9bfdc",
+                  DIM="#6f86a8", ACCENT="#3b82f6", ACCENT_HOVER="#60a5fa", LINK="#7dd3fc", PINK="#06b6d4",
+                  CHIP="#182a47", CHIP_HOVER="#213758", EDGE="#1f3253"),
+    "crimson": dict(SIDE="#140607", BG="#1e0b0d", PANEL="#2a1115", FIELD="#16080a", FG="#fff1f1", MUTED="#dcb2b4",
+                    DIM="#a57478", ACCENT="#e11d48", ACCENT_HOVER="#f43f5e", LINK="#fdba74", PINK="#f97316",
+                    CHIP="#3a1a1f", CHIP_HOVER="#4a2228", EDGE="#45212a"),
+    "emerald": dict(SIDE="#04100c", BG="#081a14", PANEL="#0f261e", FIELD="#06140f", FG="#ecfdf5", MUTED="#a7d3c0",
+                    DIM="#6b9c86", ACCENT="#059669", ACCENT_HOVER="#10b981", LINK="#5eead4", PINK="#06b6d4",
+                    CHIP="#16352a", CHIP_HOVER="#1d4436", EDGE="#1c3d31"),
+    "sunset": dict(SIDE="#140a05", BG="#1f1009", PANEL="#2b170e", FIELD="#170c06", FG="#fff7ed", MUTED="#e0c0a8",
+                   DIM="#a88269", ACCENT="#ea580c", ACCENT_HOVER="#f97316", LINK="#fda4af", PINK="#ec4899",
+                   CHIP="#3d2214", CHIP_HOVER="#4d2b19", EDGE="#48291a"),
+    "graphite": dict(SIDE="#0b0c0f", BG="#121418", PANEL="#1a1d23", FIELD="#0e1013", FG="#f3f4f6", MUTED="#b4b9c3",
+                     DIM="#7c828e", ACCENT="#64748b", ACCENT_HOVER="#7b8aa0", LINK="#93c5fd", PINK="#a5b4c8",
+                     CHIP="#252a33", CHIP_HOVER="#2f3540", EDGE="#2a2f38"),
+}
+
+
+def _mix(color: str, other: str, amount: float) -> str:
+    a = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in zip(a, b))
+
+
+def theme_colors(name: str) -> dict[str, str]:
+    """All colours of a theme: its own ones + the shades worked out from them."""
+    c = dict(THEMES.get(name) or THEMES["neon"])
+    derived = dict(SEL=_mix(c["PANEL"], c["ACCENT"], 0.2), ACCENT_PRESS=_mix(c["ACCENT"], "#000000", 0.15),
+                   RAISED=_mix(c["CHIP"], c["ACCENT"], 0.25), FAINT=_mix(c["DIM"], c["BG"], 0.2),
+                   FAINT2=_mix(c["DIM"], c["BG"], 0.3), TRACK=_mix(c["CHIP"], c["ACCENT"], 0.2),
+                   SIDE_HOVER=_mix(c["SIDE"], c["PANEL"], 0.5), TOAST=_mix(c["PANEL"], c["CHIP"], 0.4),
+                   SOFT=_mix(c["FG"], c["ACCENT"], 0.1), PINK_PRESS=_mix(c["PINK"], "#000000", 0.15),
+                   PINK_HOVER=_mix(c["PINK"], "#ffffff", 0.25), LIGHT=_mix("#ffffff", c["PINK"], 0.2))
+    return {**derived, **c}
+
+
+def apply_theme(name: str | None):
+    """Switches every colour of the window (the UI is rebuilt afterwards)."""
+    globals().update(theme_colors(name if name in THEMES else "neon"))
+    if "RButton" in globals():
+        RButton.KINDS.update(RButton.kinds())
+
+
+# the names exist from the start (the window applies the chosen theme when it opens)
+(SIDE, BG, PANEL, FIELD, FG, MUTED, DIM, ACCENT, ACCENT_HOVER, LINK, PINK, CHIP, CHIP_HOVER, EDGE, SEL, ACCENT_PRESS,
+ RAISED, FAINT, FAINT2, TRACK, SIDE_HOVER, TOAST, SOFT, PINK_PRESS, PINK_HOVER, LIGHT) = (
+    theme_colors("neon")[k] for k in ("SIDE", "BG", "PANEL", "FIELD", "FG", "MUTED", "DIM", "ACCENT", "ACCENT_HOVER",
+                                      "LINK", "PINK", "CHIP", "CHIP_HOVER", "EDGE", "SEL", "ACCENT_PRESS", "RAISED",
+                                      "FAINT", "FAINT2", "TRACK", "SIDE_HOVER", "TOAST", "SOFT", "PINK_PRESS",
+                                      "PINK_HOVER", "LIGHT"))
+
+
 
 
 def tr(key: str, /, **kw) -> str:
@@ -124,9 +181,10 @@ def rounded(w: int, h: int, fill: str | None, radius: int = 8, outline: str | No
     return img
 
 
-def neon_pil(w: int, h: int, radius: int, c1: str = ACCENT, c2: str = PINK, glow: int = 0):
+def neon_pil(w: int, h: int, radius: int, c1: str | None = None, c2: str | None = None, glow: int = 0):
     """Rounded pill with a left→right purple→pink gradient, a light top edge and (glow>0) a soft neon halo
     around it. The picture is w+2·glow × h+2·glow."""
+    c1, c2 = c1 or ACCENT, c2 or PINK
     key = ("np", w, h, radius, c1, c2, glow)
     if key not in _IMG_CACHE:
         k = 3
@@ -230,7 +288,7 @@ def flag_image(code: str, w: int = 22, h: int = 15):
         return _IMG_CACHE.get(key)
     k = 6
     W, H = w * k, h * k
-    im = Image.new("RGB", (W, H), "#3e2f6b")
+    im = Image.new("RGB", (W, H), RAISED)
     d = ImageDraw.Draw(im)
 
     def star(cx, cy, r, color, turn=-90):
@@ -306,7 +364,7 @@ def chevron_image(color: str, up: bool = False, size: int = 12):
 
 def switch_image(on: bool, hover: bool = False):
     """iOS-like toggle: a pill with a white knob."""
-    key = ("s", on, hover)
+    key = ("s", on, hover, ACCENT, PINK, RAISED)
     if key not in _IMG_CACHE and Image is not None:
         k, w, h = 4, 38, 22
         im = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
@@ -314,7 +372,7 @@ def switch_image(on: bool, hover: bool = False):
         if on:
             im.alpha_composite(neon_pil(w, h, h // 2, ACCENT_HOVER if hover else ACCENT).resize((w * k, h * k)))
         else:
-            d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill="#5f5385" if hover else "#3e2f6b")
+            d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill=FAINT2 if hover else RAISED)
         r, cy = (h - 6) * k // 2, h * k // 2
         cx = (w - h // 2) * k if on else h * k // 2
         d.ellipse((cx - r, cy - r + k // 2, cx + r, cy + r + k // 2), fill=(0, 0, 0, 60))  # soft shadow
@@ -332,7 +390,7 @@ def font_file(size: int, bold: bool = True):
     return ImageFont.load_default(size)
 
 
-def circle_image(data: bytes | None, size: int, initials: str = "", color: str = ACCENT):
+def circle_image(data: bytes | None, size: int, initials: str = "", color: str | None = None):
     """Round avatar / server icon. No picture → a coloured circle with the first letters."""
     if Image is None:
         return None
@@ -343,7 +401,7 @@ def circle_image(data: bytes | None, size: int, initials: str = "", color: str =
         except Exception:  # noqa: BLE001
             data = None
     if not data:
-        im = Image.new("RGBA", (size * k, size * k), color)
+        im = Image.new("RGBA", (size * k, size * k), color or ACCENT)
         d = ImageDraw.Draw(im)
         f = font_file(int(size * k * 0.38))
         d.text((size * k / 2, size * k / 2), initials[:2].upper() or "?", font=f, fill="white", anchor="mm")
@@ -432,7 +490,7 @@ def glow_text(text: str, px: int, glow: int = 10):
     colour emoji in front. None if it can't be drawn (no Pillow / font / CJK) → normal label."""
     if Image is None:
         return None
-    key = ("gt", text, px, glow)
+    key = ("gt", text, px, glow, ACCENT, PINK)
     if key in _IMG_CACHE:
         return _IMG_CACHE[key]
     e, rest = split_emoji(text)
@@ -454,7 +512,7 @@ def glow_text(text: str, px: int, glow: int = 10):
                            Image.linear_gradient("L").rotate(-90).resize((W, H)))
     halo.putalpha(mask.filter(ImageFilter.GaussianBlur(glow * 0.55)).point(lambda v: min(255, int(v * 1.6))))
     out.alpha_composite(halo)
-    fill = Image.composite(Image.new("RGBA", (W, H), "#ffffff"), Image.new("RGBA", (W, H), "#e9d5ff"),
+    fill = Image.composite(Image.new("RGBA", (W, H), "#ffffff"), Image.new("RGBA", (W, H), LIGHT),
                            Image.linear_gradient("L").rotate(-90).resize((W, H)))
     fill.putalpha(mask)
     out.alpha_composite(fill)
@@ -472,14 +530,19 @@ def deco(emoji: str, text: str) -> str:
 # ───────────────────────── widgets ─────────────────────────
 class RButton(tk.Label):
     """Rounded button. kind: primary · secondary · danger · success · ghost · link."""
-    KINDS = {
-        "primary": (ACCENT, ACCENT_HOVER, "#7341e6", "white"),
-        "secondary": (CHIP, CHIP_HOVER, "#3e2f6b", FG),
-        "danger": ("#da373c", "#e5484d", "#c52d32", "white"),
-        "success": ("#248046", "#2a9150", "#1f6e3c", "white"),
-        "ghost": (None, CHIP, CHIP_HOVER, MUTED),
-        "link": (None, None, None, LINK),
-    }
+    @staticmethod
+    def kinds() -> dict:
+        """(normal, hover, pressed, text) colours of each kind — in the colours of the current theme."""
+        return {
+            "primary": (ACCENT, ACCENT_HOVER, ACCENT_PRESS, "white"),
+            "secondary": (CHIP, CHIP_HOVER, RAISED, FG),
+            "danger": ("#da373c", "#e5484d", "#c52d32", "white"),
+            "success": ("#248046", "#2a9150", "#1f6e3c", "white"),
+            "ghost": (None, CHIP, CHIP_HOVER, MUTED),
+            "link": (None, None, None, LINK),
+        }
+
+    KINDS: dict = {}
 
     def __init__(self, parent, text: str, command=None, kind="secondary", small=False, min_width=0, colors=None):
         self.surface = parent.cget("bg")
@@ -516,9 +579,9 @@ class RButton(tk.Label):
     def paint(self):
         fill, hover, press, fg = self.colors
         if not self.enabled:
-            col, fg = (CHIP if fill else None), "#6e6294"
+            col, fg = (CHIP if fill else None), FAINT
             if self.kind == "primary":
-                col = "#3b2c66"
+                col = TRACK
         else:
             col = press if self.pressed else hover if self.hover else fill
             col = col or fill
@@ -551,8 +614,8 @@ class RButton(tk.Label):
     def paint_neon(self, radius: int, fg: str):
         """Main buttons look like the logo: purple → pink neon with a soft glow around."""
         w, h = self.size
-        c1 = "#6d3df0" if self.pressed else ACCENT_HOVER if self.hover else ACCENT
-        c2 = "#c026d3" if self.pressed else "#e879f9" if self.hover else PINK
+        c1 = ACCENT_PRESS if self.pressed else ACCENT_HOVER if self.hover else ACCENT
+        c2 = PINK_PRESS if self.pressed else PINK_HOVER if self.hover else PINK
         g = self.GLOW
         key = ("nb", w, h, c1, c2, radius, self.emoji, self.text)
         if key not in _IMG_CACHE:
@@ -593,6 +656,9 @@ def pill(parent, text: str, fill: str, fg: str = "white") -> RButton:
     return RButton(parent, text, small=True, colors=(fill, fill, fill, fg))
 
 
+apply_theme("neon")  # the real choice is applied when the window opens (App.__init__)
+
+
 class Field(tk.Frame):
     """Text field with a thin border that turns purple when you type in it."""
 
@@ -605,6 +671,34 @@ class Field(tk.Frame):
         self.entry.bind("<FocusOut>", lambda _e: self.configure(highlightbackground=EDGE))
         if on_enter:
             self.entry.bind("<Return>", lambda _e: on_enter())
+        layout_proof_shortcuts(self.entry)
+        self.entry.bind("<Button-3>", self._menu)
+
+    def _menu(self, e):
+        """Right click → «Paste», for people who never use Ctrl+V."""
+        menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=FG, activebackground=ACCENT, activeforeground="white", bd=0)
+        menu.add_command(label=clean(tr("gui_paste")), command=lambda: self.entry.event_generate("<<Paste>>"))
+        self.entry.focus_set()
+        menu.tk_popup(e.x_root, e.y_root)
+
+
+# Physical key codes of V / C / X / A, the same on every keyboard layout.
+_SHORTCUT_KEYS = ({86: "<<Paste>>", 67: "<<Copy>>", 88: "<<Cut>>", 65: "<<SelectAll>>"} if sys.platform == "win32"
+                  else {55: "<<Paste>>", 54: "<<Copy>>", 53: "<<Cut>>", 38: "<<SelectAll>>"})
+
+
+def layout_proof_shortcuts(widget: tk.Widget):
+    """Tk only understands Ctrl+V / C / X / A on a Latin layout: with a Russian (Ukrainian, …) layout
+    the key is «м», not «v», and nothing happens. Map them by the physical key instead."""
+    def on_key(e):
+        if e.keysym.isascii() and len(e.keysym) == 1:
+            return None  # Latin layout — Tk handles it itself
+        action = _SHORTCUT_KEYS.get(e.keycode)
+        if action:
+            e.widget.event_generate(action)
+            return "break"
+        return None
+    widget.bind("<Control-KeyPress>", on_key, add="+")
 
 
 class Switch(tk.Frame):
@@ -654,7 +748,8 @@ class Dropdown(tk.Frame):
     """Language picker: field with a flag + name; click opens a dark list with flags. Replaces ttk.Combobox."""
     ROW = 34
 
-    def __init__(self, parent, codes: list[str], current: str, on_pick, field_bg: str = FIELD):
+    def __init__(self, parent, codes: list[str], current: str, on_pick, field_bg: str | None = None):
+        field_bg = field_bg or FIELD
         super().__init__(parent, bg=field_bg, highlightthickness=1, highlightbackground=EDGE, cursor="hand2")
         self.codes, self.current, self.on_pick, self.popup = codes, current, on_pick, None
         self.flag = tk.Label(self, bg=field_bg, bd=0, cursor="hand2")
@@ -715,7 +810,7 @@ class Dropdown(tk.Frame):
 
     def _row(self, parent, code: str):
         on = code == self.current
-        bg = "#2c1d55" if on else PANEL
+        bg = SEL if on else PANEL
         row = tk.Frame(parent, bg=bg, height=self.ROW, cursor="hand2")
         row.pack(fill="x")
         row.pack_propagate(False)
@@ -723,7 +818,7 @@ class Dropdown(tk.Frame):
         img = flag_image(code)
         f = tk.Label(row, image=img or "", text="" if img else LANGS[code].get("_flag", ""), bg=bg)
         f.pack(side="left", padx=(8, 10))
-        n = tk.Label(row, text=LANGS[code]["_name"], bg=bg, fg=FG if on else "#e6ddff",
+        n = tk.Label(row, text=LANGS[code]["_name"], bg=bg, fg=FG if on else SOFT,
                      font=(UI, 11, "bold" if on else "normal"), anchor="w")
         n.pack(side="left", fill="x", expand=True)
         parts += [f, n]
@@ -759,7 +854,8 @@ class Dropdown(tk.Frame):
 class SlimBar(tk.Canvas):
     """Thin rounded scrollbar (drag the thumb, click the track to jump). Works like ttk.Scrollbar."""
 
-    def __init__(self, parent, command, bg: str = BG, width: int = 10):
+    def __init__(self, parent, command, bg: str | None = None, width: int = 10):
+        bg = bg or BG
         super().__init__(parent, width=width, bg=bg, highlightthickness=0, bd=0)
         self.command, self.lo, self.hi, self.hover, self.drag = command, 0.0, 1.0, False, None
         self.bind("<Configure>", lambda _e: self.draw())
@@ -792,7 +888,7 @@ class SlimBar(tk.Canvas):
         y1, y2 = self._thumb()
         w = int(self.cget("width"))
         tw = w - 2 if (self.hover or self.drag is not None) else w - 4
-        color = "#6e6294" if self.drag is not None else "#5f5385" if self.hover else "#3a2b63"
+        color = FAINT if self.drag is not None else FAINT2 if self.hover else TRACK
         if y2 - y1 > 2:
             self._img = rounded(tw, y2 - y1, color, radius=tw // 2)
             self.create_image((w - tw) // 2, y1, image=self._img, anchor="nw")
@@ -833,8 +929,8 @@ class SideAction(tk.Frame):
 
     def paint(self, hover: bool):
         hover = hover and self.enabled
-        bg = "#1a1230" if hover else SIDE
-        fg = "#5f5385" if not self.enabled else (ERR if self.danger else FG) if hover else MUTED
+        bg = SIDE_HOVER if hover else SIDE
+        fg = FAINT2 if not self.enabled else (ERR if self.danger else FG) if hover else MUTED
         self.recolor(bg)
         for w in (self.icon, self.label):
             w.configure(bg=bg, fg=fg)
@@ -873,20 +969,29 @@ class Stream:
 
 # ───────────────────────── server preview ─────────────────────────
 def preview_tree(lang: str, tpl: str, games: list[str], builder: bool,
-                 custom: dict | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
+                 custom: dict | None = None, style: str = "classic") -> list[tuple[str, list[tuple[str, str]]]]:
     """What build_server() in bot.py will create: [(category, [(«#» or «🔊», channel name)])]."""
     custom = core.clean_custom(custom)
     own = core.custom_by_cat(tpl, custom)
+    L = lambda key: clean(core.tt(lang, tpl, key))  # noqa: E731
+
+    def text(emoji, name):
+        return clean(core.styled(style, "text", emoji, name))
+
+    def voice(emoji, name):
+        return clean(core.styled(style, "voice", emoji, name))
+
+    def cat(emoji, key):
+        return clean(core.styled(style, "cat", emoji, L("cat_" + key)))
 
     def own_rows(cat_key):
-        return [("#" if kind == "text" else "🔊", "⭐ " + clean(core.custom_channel_name(kind, emoji, name)))
+        return [("#" if kind == "text" else "🔊", "⭐ " + clean(core.custom_channel_name(kind, emoji, name, style)))
                 for kind, emoji, name in own.get(cat_key, [])]
-    L = lambda key: clean(core.tt(lang, tpl, key))  # noqa: E731
     cats = []
     if not builder:
-        cats.append((f"📊 {L('cat_stats')}", [("🔊", f"👥 {L('stat_members')}: 42"), ("🔊", f"🚀 {L('stat_boosts')}: 3")]))
+        cats.append((cat("📊", "stats"), [("🔊", f"👥 {L('stat_members')}: 42"), ("🔊", f"🚀 {L('stat_boosts')}: 3")]))
     info = [("welcome", "👋"), ("rules", "📜"), ("news", "📢"), ("roles", "🎭")] + ([] if builder else [("commands", "📖")])
-    cats.append((f"📌 {L('cat_info')}", [("#", f"{e}・{L('ch_' + k)}") for k, e in info] + own_rows("info")))
+    cats.append((cat("📌", "info"), [("#", text(e, L("ch_" + k))) for k, e in info] + own_rows("info")))
     for cat_key, cat_emoji, items in core.LAYOUTS[core.tpl_of(tpl)]:
         rows = []
         for kind, key, emoji, o in items:
@@ -894,17 +999,17 @@ def preview_tree(lang: str, tpl: str, games: list[str], builder: bool,
                 continue
             if kind == "topics":
                 for k in games:
-                    rows.append(("#", clean(core.topic_channel(k, lang, custom))))
+                    rows.append(("#", clean(core.topic_channel(k, lang, custom, style))))
                     if o.get("voice"):
-                        rows.append(("🔊", clean(core.game_label(k, lang, custom))))
+                        rows.append(("🔊", voice(core.topic_meta(k, custom)[0], core.game_name(k, lang, custom))))
                 continue
             for n in (range(1, o["n"] + 1) if o.get("n") else [None]):
-                rows.append(("#" if kind == "text" else "🔊", clean(core.channel_name(kind, key, emoji, L, n))))
+                rows.append(("#" if kind == "text" else "🔊", clean(core.channel_name(kind, key, emoji, L, n, style))))
         rows += own_rows(cat_key)
-        cats.append((clean(f"{cat_emoji} {L('cat_' + cat_key)}"), rows))
-    cats.append((f"🎫 {L('cat_support')}", [("💬" if builder else "#", f"🎫・{L('ch_tickets')}")] + own_rows("support")))
-    cats.append((f"🛡 {L('cat_staff')}", [("#", f"🔒・{L('ch_admin')}"), ("#", f"📋・{L('ch_logs')}"),
-                                         ("🔊", f"🔒 {L('vc_meeting')}")] + own_rows("staff")))
+        cats.append((cat(cat_emoji, cat_key), rows))
+    cats.append((cat("🎫", "support"), [("💬" if builder else "#", text("🎫", L("ch_tickets")))] + own_rows("support")))
+    cats.append((cat("🛡", "staff"), [("#", text("🔒", L("ch_admin"))), ("#", text("📋", L("ch_logs"))),
+                                      ("🔊", voice("🔒", L("vc_meeting")))] + own_rows("staff")))
     return cats
 
 
@@ -935,6 +1040,7 @@ class App(tk.Tk):
         self.auto = tk.BooleanVar(value=bool(plan) or "guild_id" not in CONFIG)
         self.server_lang = tk.StringVar(value=plan.get("lang", CONFIG["language"]))
         self.tpl = tk.StringVar(value=core.tpl_of(plan.get("template")))
+        self.ch_style = tk.StringVar(value=core.style_of(plan.get("style")))
         # ticks of every server type are kept, so switching the type back and forth loses nothing
         # your own topics / names / channels (see core.clean_custom)
         self.custom = core.clean_custom(plan.get("custom"))
@@ -974,6 +1080,8 @@ class App(tk.Tk):
         self.events: queue.Queue = queue.Queue()
         core.ON_BUILT = lambda name, builder: self.events.put((name, builder))
 
+        apply_theme(CONFIG.get("theme"))
+        self.configure(bg=BG)
         self.set_icon()
         self.dark_title_bar()
         self.style()
@@ -1030,7 +1138,7 @@ class App(tk.Tk):
         s.configure("TLabel", background=BG, foreground=FG)
 
     def neon_badge(self):
-        key = ("nbadge",)
+        key = ("nbadge", ACCENT, PINK)
         if key not in _IMG_CACHE:
             _IMG_CACHE[key] = ImageTk.PhotoImage(neon_pil(26, 26, 13))
         return _IMG_CACHE[key]
@@ -1038,7 +1146,7 @@ class App(tk.Tk):
     def neon_line(self, label: tk.Label, width: int):
         if Image is None or width < 10:
             return
-        key = ("nline", width)
+        key = ("nline", width, ACCENT, PINK)
         if key not in _IMG_CACHE:
             im = Image.new("RGBA", (width, 6), (0, 0, 0, 0))
             core_line = Image.composite(Image.new("RGBA", (width, 2), ACCENT), Image.new("RGBA", (width, 2), PINK),
@@ -1052,8 +1160,9 @@ class App(tk.Tk):
             _IMG_CACHE[key] = ImageTk.PhotoImage(im)
         label.configure(image=_IMG_CACHE[key], height=6)
 
-    def lbl(self, parent, text="", fg=FG, size=11, bold=False, **kw) -> tk.Label:
+    def lbl(self, parent, text="", fg=None, size=11, bold=False, **kw) -> tk.Label:
         """Label; a leading emoji is drawn in colour. Big sizes use the display font."""
+        fg = fg or FG
         label = tk.Label(parent, bg=parent.cget("bg"), fg=fg,
                          font=(HEAD if size >= 15 else UI, size, "bold" if bold else "normal"), **kw)
         set_label(label, text, size)
@@ -1105,7 +1214,7 @@ class App(tk.Tk):
 
     def toast(self, text: str, color: str = OK):
         """Small message at the bottom of the window that disappears by itself."""
-        t = tk.Label(self, text=clean(text), bg="#221838", fg="white", font=(UI, 11, "bold"), padx=16, pady=9,
+        t = tk.Label(self, text=clean(text), bg=TOAST, fg="white", font=(UI, 11, "bold"), padx=16, pady=9,
                      highlightthickness=1, highlightbackground=color)
         t.place(relx=0.6, rely=1.0, y=-24, anchor="s")
         t.lift()
@@ -1185,6 +1294,7 @@ class App(tk.Tk):
         self.lbl(bottom, tr("gui_lang").rstrip(":："), fg=DIM, size=9, bold=True).pack(anchor="w", padx=2)
         Dropdown(bottom, LANG_CODES, CONFIG["language"], self.change_language, field_bg=PANEL) \
             .pack(fill="x", pady=(4, 10))
+        self.theme_picker(bottom)
         for text, cmd in ((tr("gui_folder"), self.open_folder), (tr("gui_del_token"), self.delete_token),
                           (tr("gui_clear"), self.clear_settings)):
             b = SideAction(bottom, text, cmd, danger=cmd != self.open_folder)
@@ -1192,8 +1302,31 @@ class App(tk.Tk):
             if cmd == self.delete_token:
                 self.del_btn = b
         self.author_card(bottom)
-        self.lbl(bottom, tr("gui_shortcuts"), fg="#5f5385", size=9, wraplength=240, justify="left") \
+        self.lbl(bottom, tr("gui_shortcuts"), fg=FAINT2, size=9, wraplength=240, justify="left") \
             .pack(anchor="w", pady=(10, 0))
+
+    def theme_picker(self, parent):
+        """«Theme: Neon» + a row of round gradient dots, one per colour theme."""
+        current = CONFIG.get("theme") if CONFIG.get("theme") in THEMES else "neon"
+        self.lbl(parent, f"{tr('gui_theme')}: {tr('theme_' + current)}", fg=DIM, size=9, bold=True).pack(
+            anchor="w", padx=2)
+        row = tk.Frame(parent, bg=SIDE)
+        row.pack(fill="x", pady=(6, 12))
+        for name in THEMES:
+            c = theme_colors(name)
+            on = name == current
+            img = None
+            if Image is not None:
+                img = _IMG_CACHE.get(("dot", name))
+                if img is None:
+                    img = _IMG_CACHE[("dot", name)] = ImageTk.PhotoImage(neon_pil(20, 20, 10, c["ACCENT"], c["PINK"]))
+            dot = tk.Label(row, image=img or "", text="" if img else "●", fg=c["ACCENT"], bg=SIDE, cursor="hand2",
+                           bd=0, highlightthickness=2, highlightbackground=FG if on else SIDE, padx=1, pady=1)
+            dot.pack(side="left", padx=(0, 6))
+            dot.bind("<Button-1>", lambda _e, n=name: self.change_theme(n))
+            dot.bind("<Enter>", lambda _e, d=dot, n=name: n != current and d.configure(highlightbackground=DIM))
+            dot.bind("<Leave>", lambda _e, d=dot, n=name: d.configure(
+                highlightbackground=FG if n == current else SIDE))
 
     def author_card(self, parent):
         """«Author: iceroot404» with the GitHub avatar — click opens the GitHub profile."""
@@ -1228,7 +1361,7 @@ class App(tk.Tk):
             self.background(lambda: fetch(f"{AUTHOR_URL}.png?size=64"), got)
 
     def paint_nav_row(self, row, hover=False, active=False):
-        bg = PANEL if active else "#160f29" if hover else SIDE
+        bg = PANEL if active else SIDE_HOVER if hover else SIDE
         row.recolor(bg)
         for w in row.winfo_children():
             if w.winfo_manager() != "place":  # the corner pictures keep their own colour
@@ -1428,7 +1561,7 @@ class App(tk.Tk):
         grid.columnconfigure((0, 1), weight=1, uniform="g")
         for n, g in enumerate(self.guilds or []):
             sel = str(g["id"]) == cur
-            bg = "#2c1d55" if sel else BG
+            bg = SEL if sel else BG
             row = tk.Frame(grid, bg=bg, padx=10, pady=8, cursor="hand2", highlightthickness=2,
                            highlightbackground=ACCENT if sel else BG)
             row.grid(row=n // 2, column=n % 2, sticky="ew", padx=(0 if n % 2 == 0 else 4, 4 if n % 2 == 0 else 0), pady=4)
@@ -1487,6 +1620,10 @@ class App(tk.Tk):
         # ── server type: like «Create a server» in Discord
         c = self.card(box, "🗂 " + tr("gui_type"), tr("gui_type_hint"))
         self.tpl_paint = self.type_tiles(c)
+
+        # ── how channel names look
+        c = self.card(box, "✨ " + tr("gui_style"), tr("gui_style_hint"))
+        self.style_tiles(c)
 
         row = tk.Frame(box, bg=BG)
         row.pack(fill="x")
@@ -1548,6 +1685,54 @@ class App(tk.Tk):
         self.update_art()
         return page
 
+    def style_tiles(self, parent):
+        """Tiles with the looks of channel names: each shows a category and two channels in that style."""
+        grid = tk.Frame(parent, bg=PANEL)
+        grid.pack(fill="x")
+        tiles = []
+        per_row = 3
+
+        def sample(style):
+            lang = self.server_lang.get() if self.server_lang.get() in LANGS else "en"
+            L = lambda key: core.tt(lang, self.tpl.get(), key)  # noqa: E731
+            return "\n".join(clean(x) for x in (core.styled(style, "cat", "💬", L("cat_info")),
+                                                core.styled(style, "text", "👋", L("ch_welcome")),
+                                                core.styled(style, "voice", "🎧", L("vc_general"))))
+
+        def paint(hover=None):
+            for style, tile, parts in tiles:
+                on = self.ch_style.get() == style
+                edge = ACCENT if on else (DIM if hover == style else EDGE)
+                bg = SEL if on else (CHIP if hover == style else BG)
+                tile.configure(bg=bg, highlightbackground=edge, highlightcolor=edge)
+                for w in parts:
+                    w.configure(bg=bg)
+                parts[1].configure(text=sample(style))
+
+        def pick(style):
+            self.ch_style.set(style)
+            paint()
+            self.fill_own_channels()  # own channels + preview show the new look
+
+        for i, style in enumerate(core.CHANNEL_STYLES):
+            col = i % per_row
+            grid.columnconfigure(col, weight=1, uniform="style")
+            tile = tk.Frame(grid, highlightthickness=2, padx=12, pady=10, cursor="hand2")
+            tile.grid(row=i // per_row, column=col, sticky="nsew",
+                      padx=(0 if col == 0 else 4, 0 if col == per_row - 1 else 4), pady=(0 if i < per_row else 8, 0))
+            title = tk.Label(tile, text=clean(tr("style_" + style)), fg=FG, font=(UI, 11, "bold"), anchor="w",
+                             cursor="hand2")
+            title.pack(anchor="w")
+            demo = tk.Label(tile, text="", fg=MUTED, font=(UI, 10), anchor="w", justify="left", cursor="hand2")
+            demo.pack(anchor="w", fill="x", pady=(4, 0))
+            for w in (tile, title, demo):
+                w.bind("<Button-1>", lambda _e, k=style: pick(k))
+                w.bind("<Enter>", lambda _e, k=style: paint(hover=k))
+                w.bind("<Leave>", lambda _e: paint())
+            tiles.append((style, tile, (title, demo)))
+        paint()
+        self.style_paint = paint
+
     def type_tiles(self, parent):
         """Big tiles with the server types — pick one and everything below follows it."""
         grid = tk.Frame(parent, bg=PANEL)
@@ -1559,7 +1744,7 @@ class App(tk.Tk):
             for kind, tile, parts in tiles:
                 on = self.tpl.get() == kind
                 edge = ACCENT if on else (DIM if hover == kind else EDGE)
-                bg = "#2c1d55" if on else (CHIP if hover == kind else BG)
+                bg = SEL if on else (CHIP if hover == kind else BG)
                 tile.configure(bg=bg, highlightbackground=edge, highlightcolor=edge)
                 for w in parts:
                     w.configure(bg=bg)
@@ -1572,10 +1757,13 @@ class App(tk.Tk):
                 self.update_art()
             paint()
 
+        per_row = 4
         for i, (kind, info) in enumerate(TEMPLATES.items()):
-            grid.columnconfigure(i, weight=1, uniform="tpl")
+            col = i % per_row
+            grid.columnconfigure(col, weight=1, uniform="tpl")
             tile = tk.Frame(grid, highlightthickness=2, padx=12, pady=12, cursor="hand2")
-            tile.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 4, 0 if i == len(TEMPLATES) - 1 else 4))
+            tile.grid(row=i // per_row, column=col, sticky="nsew",
+                      padx=(0 if col == 0 else 4, 0 if col == per_row - 1 else 4), pady=(0 if i < per_row else 8, 0))
             big = emoji_image(clean(info["emoji"]), 40)
             emoji = tk.Label(tile, image=big or "", text="" if big else clean(info["emoji"]), font=(UI, 23),
                              cursor="hand2")
@@ -1804,7 +1992,7 @@ class App(tk.Tk):
             for value, card, parts, danger in cards:
                 on = var.get() == value
                 edge = (ERR if danger else ACCENT) if on else (DIM if hover == value else EDGE)
-                bg = ("#3b2226" if danger else "#2c1d55") if on else BG
+                bg = ("#3b2226" if danger else SEL) if on else BG
                 card.configure(bg=bg, highlightbackground=edge, highlightcolor=edge)
                 for w in parts:
                     w.configure(bg=bg)
@@ -1844,12 +2032,14 @@ class App(tk.Tk):
         return paint
 
     def update_preview(self):
+        if hasattr(self, "style_paint"):
+            self.style_paint()  # the style samples speak the server's language and type
         if not hasattr(self, "preview_body"):
             return
         lang = self.server_lang.get() if self.server_lang.get() in LANGS else "en"
         tpl, games = self.tpl.get(), self.picked_topics()
         role_set = core.roles_of(tpl)
-        tree = preview_tree(lang, tpl, games, self.builder.get(), self.custom)
+        tree = preview_tree(lang, tpl, games, self.builder.get(), self.custom, self.ch_style.get())
         n_text = sum(1 for _c, chs in tree for kind, _n in chs if kind != "🔊")
         n_voice = sum(1 for _c, chs in tree for kind, _n in chs if kind == "🔊")
         self.preview_hint.configure(text=tr("gui_preview_hint", c=len(tree), t=n_text, v=n_voice,
@@ -2089,7 +2279,7 @@ class App(tk.Tk):
             row = tk.Frame(self.own_list, bg=BG, padx=10, pady=5)
             row.pack(fill="x", pady=2)
             self.lbl(row, "#" if kind == "text" else "🔊", fg=DIM, size=11).pack(side="left")
-            self.lbl(row, clean(core.custom_channel_name(kind, emoji, name)), size=11,
+            self.lbl(row, clean(core.custom_channel_name(kind, emoji, name, self.ch_style.get())), size=11,
                      anchor="w").pack(side="left", padx=8)
             self.lbl(row, "→ " + clean(cats[core.custom_home(self.tpl.get(), kind, cat)]), fg=DIM, size=10,
                      anchor="w").pack(side="left", fill="x", expand=True)
@@ -2120,7 +2310,7 @@ class App(tk.Tk):
                                     "wipe": self.wipe.get(), "builder": self.builder.get(),
                                     "icon": self.icon_path.get() or None, "banner": self.banner_path.get() or None,
                                     "tagline": self.tagline.get().strip()[:80] or None,
-                                    "custom": self.custom}
+                                    "custom": self.custom, "style": self.ch_style.get()}
             msg = tr("gui_saved")
         else:
             CONFIG.pop("auto_setup", None)
@@ -2177,18 +2367,19 @@ class App(tk.Tk):
         RButton(head, deco("📋", tr("gui_copy_log")), self.copy_log, kind="ghost", small=True).pack(side="right", padx=4)
         wrap = tk.Frame(c, bg=SIDE)
         wrap.pack(fill="both", expand=True)
-        self.log = tk.Text(wrap, wrap="word", bg=SIDE, fg="#e6ddff", relief="flat", font=(MONO, 11),
+        self.log = tk.Text(wrap, wrap="word", bg=SIDE, fg=SOFT, relief="flat", font=(MONO, 11),
                            padx=12, pady=10, insertbackground=FG, highlightthickness=0, spacing1=1, spacing3=1)
         sb = SlimBar(wrap, self.log.yview, bg=SIDE)
         self.log.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y", padx=(0, 3), pady=4)
         self.log.pack(side="left", fill="both", expand=True)
-        for tag, color in (("ok", "#7ee2a8"), ("err", "#ff8a8c"), ("warn", "#f5cf72"), ("dim", "#6e6294")):
+        for tag, color in (("ok", "#7ee2a8"), ("err", "#ff8a8c"), ("warn", "#f5cf72"), ("dim", FAINT)):
             self.log.tag_configure(tag, foreground=color)
         self.log.tag_configure("link", foreground=LINK, underline=True)
         self.log.tag_bind("link", "<Enter>", lambda _e: self.log.configure(cursor="hand2"))
         self.log.tag_bind("link", "<Leave>", lambda _e: self.log.configure(cursor="xterm"))
         self.log.bind("<Key>", lambda e: None if (e.state & 4) else "break")  # read-only, Ctrl+C still works
+        layout_proof_shortcuts(self.log)
         self.append_log(self.log_text, remember=False)
         self.show_banner()
         return page
@@ -2363,6 +2554,19 @@ class App(tk.Tk):
     def change_language(self, code: str):
         CONFIG["language"] = code
         save()
+        self.build()
+
+    def change_theme(self, name: str):
+        if name == (CONFIG.get("theme") or "neon"):
+            return
+        CONFIG["theme"] = name
+        save()
+        apply_theme(name)
+        for key in [k for k in self.pics if k.startswith("gi") or k == "author_fallback"]:
+            del self.pics[key]  # letter circles were drawn in the old colours
+        self.configure(bg=BG)
+        self.style()
+        self.dark_title_bar()
         self.build()
 
     def paste_token(self):

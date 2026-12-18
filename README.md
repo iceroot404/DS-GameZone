@@ -4,7 +4,7 @@
 
 # 🎮 DS GameZone
 
-### Turn any Discord server into a beautiful server in one minute — for gaming, a company, studying or friends.
+### Turn any Discord server into a beautiful server in one minute — for gaming, a company, studying, friends, streamers, music, anime or crypto.
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![discord.py](https://img.shields.io/badge/discord.py-2.4+-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://github.com/Rapptz/discord.py)
@@ -13,7 +13,7 @@
 
 **🇬🇧 English** · [🇷🇺 Русский](README.ru.md)
 
-[✨ Features](#-features) · [🚀 Quick start](#-quick-start) · [🏗️ Builder mode](#%EF%B8%8F-builder-mode--build-and-leave) · [⌨️ Commands](#%EF%B8%8F-commands) · [❓ Help](#-troubleshooting)
+[✨ Features](#-features) · [🆕 What's new](#-whats-new-in-240) · [🚀 Quick start](#-quick-start) · [🏗️ Builder mode](#%EF%B8%8F-builder-mode--build-and-leave) · [⌨️ Commands](#%EF%B8%8F-commands) · [❓ Help](#-troubleshooting)
 
 </div>
 
@@ -91,7 +91,36 @@ Your token never lives in the project folder. Data of servers the bot leaves is 
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 🗂 8 server types
+Gaming, company, study, friends, **streamer, music, anime, crypto** — each with its own roles, channels, rules, texts and pictures.
+
+</td>
+<td valign="top">
+
+### ✨ Channel styles
+6 looks for channel names: `💬・general`, `💬┃general`, `「💬」general` and more — or plain names without emoji.
+
+</td>
+<td valign="top">
+
+### 🌈 Window themes
+Neon, Ocean, Crimson, Emerald, Sunset and Graphite — switch the look of the app in one click.
+
+</td>
+</tr>
 </table>
+
+### 🆕 What's new in 2.4.0
+
+- 🎥 🎵 🌸 📈 **4 new server types:** Streamer, Music, Anime and Crypto. Each has 8 topics of its own (role + private channel), its own roles, categories, channels, rules, welcome/news texts, onboarding questions, logo and banner — in all 10 languages.
+- ✨ **Channel styles** — 6 looks for channel and category names. Pick one on the **Design** tab (with a live preview), with the **🎨 Style** button in `/setup` or in the console wizard. It is used for every channel the bot makes, also for tickets and «Create room» voice rooms.
+- 🌈 **Window themes** — 6 colour themes for the app, remembered between starts.
+- 📋 **Copy & paste work in every keyboard layout** — Ctrl+V / C / X / A now also work with a Russian, Ukrainian or other non-Latin layout, and every text field has a right-click **Paste** menu.
+- 🌍 **The app window is fully translated** into all 10 languages (before, some buttons and hints were English in 8 of them).
+- 🗂 Server type tiles are now shown in two rows.
 
 ### 📦 What gets created
 
@@ -118,8 +147,61 @@ Like Discord's «Create a server»: pick a type and the server gets its own chan
 | 💼 **Company** | CEO · Admin · Manager · Team lead · Employee · Intern | departments: development, design, marketing, sales, HR, IT support, finance, management | tasks, projects, files, off-topic, daily stand-up, meeting rooms |
 | 📚 **Study** | Owner · Admin · Teacher · Mentor · Student | subjects: math, physics, chemistry, biology, history, languages, literature, computer science | schedule, homework, materials, questions, study rooms |
 | 🍕 **Friends** | Owner · Admin · Moderator · Best friend · DJ · Friend | interests: games, movies, music, anime, sport, food, travel, books | memes, media, music, plans, hangout, stream |
+| 🎥 **Streamer** | Streamer · Admin · Moderator · VIP · Subscriber · Viewer | community roles: stream alerts, new videos, game nights, clip makers, fan art, IRL, giveaways, off-stream chat | stream alerts, schedule, clips, highlights, giveaways, watch party |
+| 🎵 **Music** | Owner · Admin · Moderator · Artist · Producer · DJ · Listener | genres: rock, hip-hop, electronic, pop, jazz, metal, classical, production | now playing, recommendations, your tracks, feedback, collabs, concerts, jam rooms, studio |
+| 🌸 **Anime** | Owner · Admin · Moderator · Senpai · Artist · Otaku | clubs: anime talk, manga, seasonal anime, fan art, cosplay, anime music, gacha games, light novels | art, anime news, what to watch, spoilers, watch parties |
+| 📈 **Crypto** | Owner · Admin · Moderator · Whale · Trader · Analyst · Investor | markets: Bitcoin, altcoins, trading, stocks, DeFi, NFT, startups, signals | market news, charts, analysis, trading rooms |
 
-Choose the type on the **Design** tab of the window or in the `/setup` panel in Discord. Rebuilding with another type removes the old type's roles.
+Choose the type on the **Design** tab of the window, in the `/setup` panel in Discord or in the console wizard. Rebuilding with another type removes the old type's roles.
+
+<details>
+<summary><b>📂 Categories and channels of the new types</b></summary>
+
+<br>
+
+```text
+🎥 STREAMER   💬 COMMUNITY   general · memes · media · suggestions · bot-commands
+              🔴 STREAM      stream-alerts · schedule · clips · highlights · giveaways
+              🔊 VOICE       Create room · Lounge · Watch party · Gaming #1-2 · Stream · AFK
+              💜 FAN CLUB    a private channel for every picked community role
+
+🎵 MUSIC      💬 COMMUNITY   general · now-playing · recommendations · memes · bot-commands
+              🎵 CREATORS    your-tracks · feedback · collabs · concerts
+              🔊 VOICE       Create room · Listening party · Jam room #1-2 · Studio · Lounge · AFK
+              🎶 GENRES      a private channel for every picked genre
+
+🌸 ANIME      💬 COMMUNITY   general · memes · art · media · suggestions · bot-commands
+              🌸 ANIME HUB   anime-news · what-to-watch · spoilers · screenshots
+              🔊 VOICE       Create room · Lounge · Watch party #1-2 · Music · AFK
+              🍥 CLUBS       a private channel for every picked club
+
+📈 CRYPTO     💼 TRADING FLOOR  general · market-news · charts · analysis · off-topic · bot-commands
+              🔊 VOICE          Create room · Lounge · Trading room #1-2 · Meeting room · AFK
+              🪙 MARKETS        a private channel for every picked market
+```
+
+Every type also gets 📊 stats, 📌 information, 🎫 support and 🛡️ staff categories, like the gaming server.
+
+</details>
+
+### ✨ Channel styles
+
+Pick how channel and category names look — on the **Design** tab, with the **Style** button in `/setup` or in the console wizard:
+
+| Style | Category | Channel |
+|---|---|---|
+| Classic | 💬 COMMUNITY | 💬・general |
+| Bars | ━━ 💬 COMMUNITY ━━ | 💬┃general |
+| Brackets | 【 💬 COMMUNITY 】 | 「💬」general |
+| Dots | ・・ 💬 COMMUNITY ・・ | ・💬・general |
+| Tree | ╭─ 💬 COMMUNITY | ╰・💬・general |
+| Minimal | COMMUNITY | general |
+
+The style is saved with the server, so tickets and new voice rooms created later look the same. Change it any time and run `/setup` again.
+
+### 🌈 Window themes
+
+The colour dots under the language in the sidebar switch the look of the window: **Neon** (purple → pink), **Ocean** (blue → cyan), **Crimson** (red → orange), **Emerald** (green → cyan), **Sunset** (orange → pink) and **Graphite** (grey). Buttons, switches, the neon line and the title bar all follow the theme; the choice is remembered. Themes only change the app window — not your Discord server.
 
 ### 🖼 Your own logo and banner
 
@@ -183,7 +265,7 @@ flowchart LR
 | 👥 | Turn on **SERVER MEMBERS INTENT** — you get a direct link, the wizard waits |
 | 🆔 | Paste your server ID, a server link — or pick the server from a list |
 | ➕ | Open the invite link and press **Authorize** — the wizard waits until the bot is there |
-| 🎨 | Choose the server type, language, topics, name, logo and banner — the bot **builds the server by itself**, no `/setup` needed |
+| 🎨 | Choose the server type, channel style, language, topics, name, logo and banner — the bot **builds the server by itself**, no `/setup` needed |
 
 > [!TIP]
 > Next time just press **Enter** to start — or **0** to set everything up again.
@@ -355,6 +437,7 @@ In the window press **«🧹 Clear settings»** (bottom of the side menu; in the
 | «Invalid token» | **Reset Token** in the Developer Portal and start again |
 | `python` is not recognized | Reinstall Python with **Add python.exe to PATH** |
 | The window closed after Ctrl+C | Ctrl+C stops the bot — to copy, select text and press **Enter** |
+| Ctrl+V doesn't paste into a field | Update to 2.4.0 — shortcuts now work in any keyboard layout. You can also right-click the field → **Paste** |
 
 ## 🌍 Languages
 

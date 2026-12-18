@@ -35,7 +35,7 @@ except ImportError:
     art = None
 
 __author__ = "iceroot404"
-__version__ = "2.3.0"
+__version__ = "2.4.0"
 CREDIT = "DS GameZone · made by iceroot404"
 
 for stream in (sys.stdout, sys.stderr):
@@ -221,7 +221,47 @@ INTERESTS: dict[str, tuple[str, str | None, int]] = {
     "travel": ("✈️", None, 0x0EA5E9),
     "books": ("📚", None, 0xD97706),
 }
-TOPICS = {**GAMES, **DEPARTMENTS, **SUBJECTS, **INTERESTS}
+STREAM_TOPICS: dict[str, tuple[str, str | None, int]] = {
+    "livealerts": ("🔴", None, 0xEF4444),
+    "videoalerts": ("📺", None, 0xF97316),
+    "gamenights": ("🎮", None, 0x8B5CF6),
+    "clipmakers": ("✂️", None, 0x06B6D4),
+    "artclub": ("🎨", None, 0xEC4899),
+    "irl": ("📷", None, 0x22C55E),
+    "giveaways": ("🎁", None, 0xEAB308),
+    "offstream": ("💬", None, 0x9146FF),
+}
+GENRES: dict[str, tuple[str, str | None, int]] = {
+    "rock": ("🎸", None, 0xEF4444),
+    "hiphop": ("🎤", None, 0xF59E0B),
+    "electronic": ("🎛️", None, 0x06B6D4),
+    "pop": ("🎧", None, 0xEC4899),
+    "jazz": ("🎷", None, 0xD97706),
+    "metal": ("🤘", None, 0x64748B),
+    "classical": ("🎻", None, 0xA855F7),
+    "producing": ("🎹", None, 0x22C55E),
+}
+FANDOMS: dict[str, tuple[str, str | None, int]] = {
+    "animeclub": ("🍥", None, 0xF472B6),
+    "manga": ("📚", None, 0x3B82F6),
+    "ongoing": ("🌸", None, 0xF9A8D4),
+    "fanart": ("🎨", None, 0xA855F7),
+    "cosplay": ("👘", None, 0xEF4444),
+    "animeost": ("🎶", None, 0x06B6D4),
+    "gacha": ("🎲", None, 0xEAB308),
+    "novels": ("📖", None, 0x22C55E),
+}
+MARKETS: dict[str, tuple[str, str | None, int]] = {
+    "bitcoin": ("🟠", None, 0xF7931A),
+    "altcoins": ("🪙", None, 0xEAB308),
+    "trading": ("📈", None, 0x22C55E),
+    "stocks": ("📊", None, 0x3B82F6),
+    "defi": ("🏦", None, 0x8B5CF6),
+    "nft": ("🖼️", None, 0xEC4899),
+    "startups": ("🚀", None, 0xF97316),
+    "signals": ("📡", None, 0x06B6D4),
+}
+TOPICS = {**GAMES, **DEPARTMENTS, **SUBJECTS, **INTERESTS, **STREAM_TOPICS, **GENRES, **FANDOMS, **MARKETS}
 
 MOD_PERMS = discord.Permissions(
     manage_messages=True, kick_members=True, mute_members=True, deafen_members=True,
@@ -261,6 +301,30 @@ TEMPLATES: dict[str, dict] = {
                           ("dj", "🎧", 0x9146FF, NONE), ("bestie", "💖", 0xF472B6, NONE),
                           ("mod", "⚔️", 0x3B82F6, MOD_PERMS), ("admin", "🛡️", RED, ADMIN),
                           ("owner", "👑", 0xFACC15, ADMIN)]},
+    "streamer": {"emoji": "🎥", "topics": STREAM_TOPICS,
+                 "default": ["livealerts", "videoalerts", "gamenights", "clipmakers", "artclub", "giveaways"],
+                 "roles": [("player", "👀", 0x5865F2, NONE), ("bots", "🤖", 0x99AAB5, NONE),
+                           ("sub", "💜", 0x9146FF, NONE), ("vip", "💎", 0xF472B6, NONE),
+                           ("mod", "⚔️", 0x3B82F6, MOD_PERMS), ("admin", "🛡️", RED, ADMIN),
+                           ("owner", "🎥", 0xFACC15, ADMIN)]},
+    "music": {"emoji": "🎵", "topics": GENRES,
+              "default": ["rock", "hiphop", "electronic", "pop", "metal", "producing"],
+              "roles": [("player", "🎧", 0x5865F2, NONE), ("bots", "🤖", 0x99AAB5, NONE),
+                        ("dj", "💿", 0x9146FF, NONE), ("producer", "🎹", 0x06B6D4, NONE),
+                        ("artist", "🎤", 0xEC4899, NONE), ("mod", "⚔️", 0x3B82F6, MOD_PERMS),
+                        ("admin", "🛡️", RED, ADMIN), ("owner", "👑", 0xFACC15, ADMIN)]},
+    "anime": {"emoji": "🌸", "topics": FANDOMS,
+              "default": ["animeclub", "manga", "ongoing", "fanart", "cosplay", "gacha"],
+              "roles": [("player", "🍙", 0x5865F2, NONE), ("bots", "🤖", 0x99AAB5, NONE),
+                        ("artist", "🎨", 0xA855F7, NONE), ("senpai", "🌸", 0xF9A8D4, NONE),
+                        ("mod", "⚔️", 0x3B82F6, MOD_PERMS), ("admin", "🛡️", RED, ADMIN),
+                        ("owner", "👑", 0xFACC15, ADMIN)]},
+    "crypto": {"emoji": "📈", "topics": MARKETS,
+               "default": ["bitcoin", "altcoins", "trading", "stocks", "startups", "signals"],
+               "roles": [("player", "💼", 0x5865F2, NONE), ("bots", "🤖", 0x99AAB5, NONE),
+                         ("analyst", "🔍", 0x06B6D4, NONE), ("trader", "📈", 0x22C55E, NONE),
+                         ("whale", "🐋", 0x3B82F6, NONE), ("mod", "⚔️", 0x6366F1, MOD_PERMS),
+                         ("admin", "🛡️", RED, ADMIN), ("owner", "👑", 0xFACC15, ADMIN)]},
 }
 
 
@@ -444,21 +508,90 @@ LAYOUTS: dict[str, list] = {
                         ("voice", "afk", "💤", {"save": "afk"})]),
         ("games", "✨", [("topics", "", "", {})]),
     ],
+    "streamer": [
+        ("chat", "💬", [("text", "general", "💬", {"save": "general"}), ("text", "memes", "😂", {}),
+                       ("text", "media", "📸", {}), ("text", "ideas", "💡", {}), ("text", "bots", "🤖", {})]),
+        ("hub", "🔴", [("text", "live", "🔴", {}), ("text", "schedule", "📅", {}), ("text", "clips", "🎬", {}),
+                      ("text", "highlights", "⭐", {}), ("text", "giveaways", "🎁", {})]),
+        ("voice", "🔊", [("voice", "create", "➕", {"save": "create_room", "bot": True}),
+                        ("voice", "general", "🎧", {}), ("voice", "watchparty", "🍿", {}),
+                        ("voice", "gaming", "🎮", {"n": 2, "limit": 5}), ("voice", "stream", "🎥", {}),
+                        ("voice", "afk", "💤", {"save": "afk"})]),
+        ("games", "💜", [("topics", "", "", {})]),
+    ],
+    "music": [
+        ("chat", "💬", [("text", "general", "💬", {"save": "general"}), ("text", "nowplaying", "🎧", {}),
+                       ("text", "recs", "💿", {}), ("text", "memes", "😂", {}), ("text", "bots", "🤖", {})]),
+        ("hub", "🎵", [("text", "mytracks", "🎼", {}), ("text", "feedback", "📝", {}),
+                      ("text", "collabs", "🤝", {}), ("text", "concerts", "🎟️", {})]),
+        ("voice", "🔊", [("voice", "create", "➕", {"save": "create_room", "bot": True}),
+                        ("voice", "listening", "🎧", {}), ("voice", "jam", "🎸", {"n": 2, "limit": 6}),
+                        ("voice", "studio", "🎙️", {}), ("voice", "general", "☕", {}),
+                        ("voice", "afk", "💤", {"save": "afk"})]),
+        ("games", "🎶", [("topics", "", "", {})]),
+    ],
+    "anime": [
+        ("chat", "💬", [("text", "general", "💬", {"save": "general"}), ("text", "memes", "😂", {}),
+                       ("text", "art", "🎨", {}), ("text", "media", "📸", {}), ("text", "ideas", "💡", {}),
+                       ("text", "bots", "🤖", {})]),
+        ("hub", "🌸", [("text", "animenews", "📰", {}), ("text", "watchlist", "📺", {}),
+                      ("text", "spoilers", "⚠️", {}), ("text", "screenshots", "🖼️", {})]),
+        ("voice", "🔊", [("voice", "create", "➕", {"save": "create_room", "bot": True}),
+                        ("voice", "general", "🎧", {}), ("voice", "watchparty", "🍿", {"n": 2}),
+                        ("voice", "music", "🎵", {}), ("voice", "afk", "💤", {"save": "afk"})]),
+        ("games", "🍥", [("topics", "", "", {})]),
+    ],
+    "crypto": [
+        ("hub", "💼", [("text", "general", "💬", {"save": "general"}), ("text", "marketnews", "📰", {}),
+                      ("text", "charts", "📈", {}), ("text", "analysis", "🔍", {}),
+                      ("text", "offtopic", "☕", {}), ("text", "bots", "🤖", {})]),
+        ("voice", "🔊", [("voice", "create", "➕", {"save": "create_room", "bot": True}),
+                        ("voice", "general", "☕", {}), ("voice", "tradingroom", "📈", {"n": 2, "limit": 10}),
+                        ("voice", "meetroom", "📞", {}), ("voice", "afk", "💤", {"save": "afk"})]),
+        ("games", "🪙", [("topics", "", "", {})]),
+    ],
 }
 
 
-def channel_name(kind: str, key: str, emoji: str, L, n: int | None = None) -> str:
+# How channel and category names look: {e} = emoji, {n} = name. «text» · «voice» · «cat» (category).
+CHANNEL_STYLES: dict[str, dict[str, str]] = {
+    "classic": {"text": "{e}・{n}", "voice": "{e} {n}", "cat": "{e} {n}"},
+    "bar": {"text": "{e}┃{n}", "voice": "{e}┃{n}", "cat": "━━ {e} {n} ━━"},
+    "brackets": {"text": "「{e}」{n}", "voice": "「{e}」{n}", "cat": "【 {e} {n} 】"},
+    "dots": {"text": "・{e}・{n}", "voice": "・{e}・{n}", "cat": "・・ {e} {n} ・・"},
+    "arrow": {"text": "╰・{e}・{n}", "voice": "╰ {e} {n}", "cat": "╭─ {e} {n}"},
+    "minimal": {"text": "{n}", "voice": "{n}", "cat": "{n}"},
+}
+
+
+def style_of(name) -> str:
+    return name if name in CHANNEL_STYLES else "classic"
+
+
+def styled(style: str, kind: str, emoji: str, name: str) -> str:
+    """A channel («text» / «voice») or category («cat») name in the chosen style."""
+    fmt = CHANNEL_STYLES[style_of(style)][kind]
+    return (fmt.format(e=emoji, n=name) if emoji else fmt.format(e="", n=name).replace("「」", "")).strip()
+
+
+def gstyle(guild_id) -> str:
+    return style_of(gdata(guild_id).get("style"))
+
+
+def channel_name(kind: str, key: str, emoji: str, L, n: int | None = None, style: str = "classic") -> str:
     if kind == "text":
-        return f"{emoji}・{L('ch_' + key)}"
-    return f"{emoji} {L('vc_' + key)}" + (f" #{n}" if n else "")
+        return styled(style, "text", emoji, L("ch_" + key))
+    return styled(style, "voice", emoji, L("vc_" + key)) + (f" #{n}" if n else "")
 
 
-def topic_channel(key: str, lang: str, custom: dict | None = None) -> str:
-    return f"{topic_meta(key, custom)[0]}・{game_name(key, lang, custom).lower().replace(' ', '-')}"
+def topic_channel(key: str, lang: str, custom: dict | None = None, style: str = "classic") -> str:
+    return styled(style, "text", topic_meta(key, custom)[0], game_name(key, lang, custom).lower().replace(" ", "-"))
 
 
-def custom_channel_name(kind: str, emoji: str, name: str) -> str:
-    return f"{emoji}・{name.lower().replace(' ', '-')}" if kind == "text" else f"{emoji} {name}"
+def custom_channel_name(kind: str, emoji: str, name: str, style: str = "classic") -> str:
+    if kind == "text":
+        return styled(style, "text", emoji, name.lower().replace(" ", "-"))
+    return styled(style, "voice", emoji, name)
 
 
 def footer(e: discord.Embed, guild: discord.Guild, credit: bool = False) -> discord.Embed:
@@ -559,7 +692,7 @@ class TicketOpenView(ui.View):
         }
         if mod:
             ow[mod] = PO(view_channel=True, send_messages=True, read_message_history=True)
-        ch = await guild.create_text_channel(f"🎫・{i.user.name}"[:90], overwrites=ow,
+        ch = await guild.create_text_channel(styled(gstyle(guild.id), "text", "🎫", i.user.name)[:90], overwrites=ow,
                                              category=get_channel(guild, "support_cat"))
         tickets[str(i.user.id)] = ch.id
         save_data()
@@ -621,7 +754,8 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
     ow = {**support_cat.overwrites,
           everyone: PO(send_messages=True, send_messages_in_threads=True, create_public_threads=True)}
     try:
-        support = await guild.create_forum(f"🎫・{L('ch_tickets')}", category=support_cat, overwrites=ow,
+        support = await guild.create_forum(styled(gstyle(guild.id), "text", "🎫", L("ch_tickets")),
+                                           category=support_cat, overwrites=ow,
                                            topic=L("b_ticket_topic"))
         post = await support.create_thread(name=L("b_ticket_post")[:100], embed=guide)
         try:
@@ -630,7 +764,8 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
             pass
     except discord.HTTPException as err:
         print(con("con_builder_fail", what="Forum", error=err))
-        support = await support_cat.create_text_channel(f"🎫・{L('ch_tickets')}", overwrites=ow,
+        support = await support_cat.create_text_channel(styled(gstyle(guild.id), "text", "🎫", L("ch_tickets")),
+                                                        overwrites=ow,
                                                         topic=L("b_ticket_topic"))
         await support.send(embed=guide)
     created.append(support.id)
@@ -682,13 +817,14 @@ async def setup_builtin(guild: discord.Guild, L, staff: dict, game_roles: dict, 
 async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_all: bool,
                        new_name: str | None, progress=None, builder: bool = False, tpl: str = "gaming",
                        icon: bytes | None = None, banner: bytes | None = None,
-                       tagline: str | None = None, custom: dict | None = None) -> discord.TextChannel:
-    """tpl — server type (TEMPLATES): its roles, channels and texts.
+                       tagline: str | None = None, custom: dict | None = None,
+                       style: str = "classic") -> discord.TextChannel:
+    """tpl — server type (TEMPLATES): its roles, channels and texts. style — look of the names (CHANNEL_STYLES).
     icon / banner — your own pictures (PNG bytes); without them the bot draws them itself.
     builder=True → «Builder» mode: nothing on the server needs the bot afterwards. Buttons are replaced
     by Discord's own features (Community, Onboarding, Welcome Screen, a forum for support), so the bot
     can leave the server and everything keeps working."""
-    tpl = tpl_of(tpl)
+    tpl, style = tpl_of(tpl), style_of(style)
     custom = clean_custom(custom)  # your own topics, names and channels
     games = [k for k in games if k in all_topics(tpl, custom)] or default_topics(tpl)
     d = gdata(guild.id)
@@ -720,7 +856,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     created: list[int] = []
     channels: dict[str, int] = {}
     d.update(lang=lang, games=games, created=created, channels=channels, rooms=[], built_by=me.id, builder=builder,
-             template=tpl, custom=custom)
+             template=tpl, custom=custom, style=style)
 
     # 2 ── roles (existing ones are reused, so members keep them)
     await step("step_roles")
@@ -792,13 +928,13 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
     public: list = []  # text channels everyone sees (for onboarding)
 
     async def category(key, emoji, overwrites=None):
-        c = await guild.create_category(f"{emoji} {L('cat_' + key)}", overwrites=overwrites or {})
+        c = await guild.create_category(styled(style, "cat", emoji, L("cat_" + key))[:100], overwrites=overwrites or {})
         created.append(c.id)
         return c
 
     async def make(cat, kind, key, emoji, o=None, n=None, name=None, **kw):
         o = o or {}
-        name = name or channel_name(kind, key, emoji, L, n)
+        name = name or channel_name(kind, key, emoji, L, n, style)
         if kind == "text":
             if o.get("slow"):
                 kw["slowmode_delay"] = o["slow"]
@@ -834,7 +970,7 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
 
     async def make_own(cat, cat_key):
         for kind, emoji, name in own.get(cat_key, []):
-            ch = await make(cat, kind, "own", "", name=custom_channel_name(kind, emoji, name)[:100])
+            ch = await make(cat, kind, "own", "", name=custom_channel_name(kind, emoji, name, style)[:100])
             if kind == "text" and cat_key not in ("staff", "support"):
                 public.append(ch)
     await make_own(cat, "info")
@@ -851,9 +987,11 @@ async def build_server(guild: discord.Guild, lang: str, games: list[str], wipe_a
                 for k in games:
                     ow = {everyone: PO(view_channel=False), game_roles[k]: PO(view_channel=True),
                           mod: PO(view_channel=True), me: PO(view_channel=True)}
-                    await make(cat, "text", "topic:" + k, "", name=topic_channel(k, lang, custom)[:100], overwrites=ow)
+                    await make(cat, "text", "topic:" + k, "", name=topic_channel(k, lang, custom, style)[:100],
+                               overwrites=ow)
                     if o.get("voice"):
-                        await make(cat, "voice", "topic:" + k, "", name=game_label(k, lang, custom)[:100], overwrites=ow,
+                        voice = styled(style, "voice", topic_meta(k, custom)[0], game_name(k, lang, custom))
+                        await make(cat, "voice", "topic:" + k, "", name=voice[:100], overwrites=ow,
                                    user_limit=5)
                 continue
             for n in (range(1, o["n"] + 1) if o.get("n") else [None]):
@@ -981,6 +1119,7 @@ class SetupView(ui.View):
         self.wipe = False
         self.builder = False
         self.name = guild.name
+        self.style = style_of(d.get("style"))
         self.render()
 
     def L(self, key, **kw):
@@ -996,6 +1135,8 @@ class SetupView(ui.View):
                     value=("⚠️ " + self.L("mode_wipe")) if self.wipe else ("✅ " + self.L("mode_keep")))
         e.add_field(name=self.L("setup_field_bot"),
                     value=("🏗️ " + self.L("bot_builder")) if self.builder else ("🤖 " + self.L("bot_stay")))
+        e.add_field(name=self.L("setup_field_style"),
+                    value=f"{self.L('style_' + self.style)} · `{styled(self.style, 'text', '💬', self.L('ch_general'))}`")
         e.add_field(name=self.L("setup_field_games") + f" ({len(self.games)})",
                     value=", ".join(game_label(k, self.lang, self.custom) for k in self.games)[:1024], inline=False)
         e.set_footer(text=CREDIT)
@@ -1025,6 +1166,7 @@ class SetupView(ui.View):
         mode_btn = ui.Button(label=self.L("mode_wipe" if self.wipe else "mode_keep"), row=4,
                              emoji="⚠️" if self.wipe else "✅",
                              style=discord.ButtonStyle.danger if self.wipe else discord.ButtonStyle.secondary)
+        style_btn = ui.Button(label=self.L("setup_style_btn"), emoji="🎨", row=4)
         start_btn = ui.Button(label=self.L("setup_start"), emoji="🚀", row=4,
                               style=discord.ButtonStyle.danger if self.wipe else discord.ButtonStyle.success)
 
@@ -1053,9 +1195,15 @@ class SetupView(ui.View):
         async def on_name(i):
             await i.response.send_modal(NameModal(self))
 
+        async def on_style(i):  # every press → the next look
+            names = list(CHANNEL_STYLES)
+            self.style = names[(names.index(self.style) + 1) % len(names)]
+            await self.refresh(i)
+
         tpl_sel.callback, lang_sel.callback, games_sel.callback, bot_sel.callback = on_tpl, on_lang, on_games, on_bot
         name_btn.callback, mode_btn.callback, start_btn.callback = on_name, on_mode, self.on_start
-        for item in (tpl_sel, lang_sel, games_sel, bot_sel, name_btn, mode_btn, start_btn):
+        style_btn.callback = on_style
+        for item in (tpl_sel, lang_sel, games_sel, bot_sel, name_btn, style_btn, mode_btn, start_btn):
             self.add_item(item)
 
     async def refresh(self, i: discord.Interaction):
@@ -1081,7 +1229,7 @@ class SetupView(ui.View):
 
         try:
             welcome = await build_server(self.guild, self.lang, self.games, self.wipe, self.name, progress,
-                                         builder=self.builder, tpl=self.tpl, custom=self.custom)
+                                         builder=self.builder, tpl=self.tpl, custom=self.custom, style=self.style)
             result = self.status(self.L("setup_done_builder" if self.builder else "setup_done",
                                         channel=welcome.mention), GREEN)
         except discord.Forbidden:
@@ -1864,7 +2012,8 @@ class DSGameZoneBot(discord.Client):
                 return False
             print(con("con_auto_new_bot"))
             plan = {"lang": d.get("lang", CONFIG.get("language", "en")), "template": d.get("template"),
-                    "games": d.get("games", DEFAULT_GAMES), "name": None, "wipe": False, "custom": d.get("custom")}
+                    "games": d.get("games", DEFAULT_GAMES), "name": None, "wipe": False, "custom": d.get("custom"),
+                    "style": d.get("style")}
         if guild.id in BUILDING:
             return True
         me = guild.me
@@ -1889,7 +2038,7 @@ class DSGameZoneBot(discord.Client):
             await build_server(guild, lang, plan.get("games") or [], bool(plan.get("wipe")), plan.get("name"),
                                builder=builder, tpl=tpl, icon=read_picture(plan.get("icon")),
                                banner=read_picture(plan.get("banner")), tagline=plan.get("tagline") or None,
-                               custom=plan.get("custom"))
+                               custom=plan.get("custom"), style=plan.get("style"))
             CONFIG.pop("auto_setup", None)
             save_json(CONFIG_PATH, CONFIG)
             if builder:
@@ -1999,7 +2148,7 @@ class DSGameZoneBot(discord.Client):
             if after.channel and after.channel.id == d.get("channels", {}).get("create_room"):
                 lang = glang(member.guild.id)
                 room = await after.channel.category.create_voice_channel(
-                    f"🎮 {t(lang, 'room_of', name=member.display_name)}"[:100],
+                    styled(gstyle(member.guild.id), "voice", "🎮", t(lang, "room_of", name=member.display_name))[:100],
                     overwrites={**after.channel.category.overwrites,
                                 member: PO(manage_channels=True, move_members=True, mute_members=True)})
                 rooms.append(room.id)
@@ -2281,11 +2430,18 @@ def design(server_name: str | None):
         yes = {"y", "yes", *t(ui_lang, "yes_words").split()}
         wipe = ask(con("con_design_wipe_confirm") + "\n> ").lower() in yes
 
+    print("\n" + con("con_design_style"))
+    styles = list(CHANNEL_STYLES)
+    for n, k in enumerate(styles, 1):
+        print(f"  {n}. {t(ui_lang, 'style_' + k)} — {styled(k, 'text', '💬', t(lang, 'ch_general'))}")
+    ans = ask("> [1] ")
+    style = styles[int(ans) - 1] if ans.isdigit() and 1 <= int(ans) <= len(styles) else "classic"
+
     print()
     builder = ask(con("con_design_bot") + "\n> ") != "2"
 
     CONFIG["auto_setup"] = {"lang": lang, "template": tpl, "games": games, "name": name, "wipe": wipe,
-                            "builder": builder}
+                            "builder": builder, "style": style}
     save_json(CONFIG_PATH, CONFIG)
     print(con("con_design_saved", lang=LANGS[lang]["_name"], n=len(games),
               name=name or server_name or "—", mode="⚠️" if wipe else "✅"))

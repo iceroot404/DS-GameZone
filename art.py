@@ -99,6 +99,10 @@ PALETTES = {
     "company": ((15, 23, 42), (37, 99, 235), (56, 189, 248), (99, 102, 241), (59, 130, 246), (191, 219, 254)),
     "study": ((6, 78, 59), (13, 148, 136), (250, 204, 21), (34, 197, 94), (20, 184, 166), (204, 251, 241)),
     "friends": ((124, 45, 18), (236, 72, 153), (250, 204, 21), (249, 115, 22), (244, 114, 182), (254, 215, 170)),
+    "streamer": ((30, 12, 60), (145, 70, 255), (239, 68, 68), (236, 72, 153), (145, 70, 255), (221, 214, 254)),
+    "music": ((40, 8, 48), (190, 24, 93), (34, 211, 238), (168, 85, 247), (236, 72, 153), (251, 207, 232)),
+    "anime": ((60, 18, 66), (244, 114, 182), (253, 224, 71), (192, 132, 252), (249, 168, 212), (252, 231, 243)),
+    "crypto": ((6, 26, 20), (21, 128, 61), (250, 204, 21), (16, 185, 129), (34, 197, 94), (187, 247, 208)),
 }
 
 
@@ -133,7 +137,49 @@ def draw_heart(d: ImageDraw.ImageDraw, cx, cy, w, color, accent):
     d.polygon([(cx - w * .48, cy - w * .04), (cx + w * .48, cy - w * .04), (cx, cy + w * .44)], fill=color)
 
 
-SYMBOLS = {"gaming": draw_gamepad, "company": draw_briefcase, "study": draw_book, "friends": draw_heart}
+def draw_play(d: ImageDraw.ImageDraw, cx, cy, w, color, accent):
+    # a screen with a «play» triangle + a red «live» dot
+    d.rounded_rectangle((cx - w * .5, cy - w * .32, cx + w * .5, cy + w * .3), radius=w * .12, fill=color)
+    d.polygon([(cx - w * .12, cy - w * .16), (cx + w * .2, cy - w * .01), (cx - w * .12, cy + w * .14)], fill=accent)
+    d.rounded_rectangle((cx - w * .2, cy + w * .36, cx + w * .2, cy + w * .42), radius=w * .03, fill=color)
+    r = w * .06
+    d.ellipse((cx + w * .3 - r, cy - w * .2 - r, cx + w * .3 + r, cy - w * .2 + r), fill=(239, 68, 68))
+
+
+def draw_note(d: ImageDraw.ImageDraw, cx, cy, w, color, accent):
+    # two joined eighth notes
+    t = w * .07
+    for x in (cx - w * .3, cx + w * .26):
+        d.ellipse((x - w * .2, cy + w * .14, x + w * .06, cy + w * .38), fill=color)
+        d.rectangle((x - t / 2 + w * .02, cy - w * .36, x + t / 2 + w * .02, cy + w * .26), fill=color)
+    d.polygon([(cx - w * .3 - t / 2 + w * .02, cy - w * .36), (cx + w * .26 + t / 2 + w * .02, cy - w * .46),
+               (cx + w * .26 + t / 2 + w * .02, cy - w * .3), (cx - w * .3 - t / 2 + w * .02, cy - w * .2)], fill=color)
+
+
+def draw_sakura(d: ImageDraw.ImageDraw, cx, cy, w, color, accent):
+    # a five-petal cherry blossom
+    import math
+    for k in range(5):
+        a = math.radians(k * 72 - 90)
+        px, py, r = cx + math.cos(a) * w * .25, cy + math.sin(a) * w * .25, w * .2
+        d.ellipse((px - r, py - r, px + r, py + r), fill=color)
+    r = w * .1
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=accent)
+
+
+def draw_coin(d: ImageDraw.ImageDraw, cx, cy, w, color, accent):
+    # a coin + a rising chart line
+    r = w * .4
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color)
+    d.ellipse((cx - r * .78, cy - r * .78, cx + r * .78, cy + r * .78), outline=accent, width=max(int(w * .03), 1))
+    pts = [(cx - w * .24, cy + w * .14), (cx - w * .08, cy - w * .02), (cx + w * .04, cy + w * .08),
+           (cx + w * .22, cy - w * .14)]
+    d.line(pts, fill=accent, width=max(int(w * .06), 1), joint="curve")
+    d.polygon([(cx + w * .27, cy - w * .2), (cx + w * .12, cy - w * .17), (cx + w * .24, cy - w * .06)], fill=accent)
+
+
+SYMBOLS = {"gaming": draw_gamepad, "company": draw_briefcase, "study": draw_book, "friends": draw_heart,
+           "streamer": draw_play, "music": draw_note, "anime": draw_sakura, "crypto": draw_coin}
 
 
 def _kind(tpl) -> str:
