@@ -1081,111 +1081,6 @@ def preview_tree(lang: str, tpl: str, games: list[str], builder: bool,
 
 
 # ───────────────────────── the window ─────────────────────────
-# ───────────────────────── builder cats (drawn with Pillow) ─────────────────────────
-CAT_FURS = {  # fur, darker stripes / outline, belly
-    "ginger": ("#f6a04d", "#c86f24", "#ffe2c2"),
-    "grey": ("#a9b1c6", "#6e7690", "#e9ecf5"),
-    "black": ("#3b3552", "#221d33", "#6a6386"),
-    "white": ("#f4f1ff", "#9d93c2", "#ffffff"),
-}
-HAT, HAT_DARK, PINK_NOSE = "#facc15", "#ca8a04", "#ff8fb1"
-
-
-def _cat_head(d, cx, cy, r, fur, dark, light, k, hat=True, happy=False):
-    """Head looking right: face, eye with a glint (or a happy «^»), pink nose, blush, whiskers,
-    a yellow hard hat and the ears poking out of it."""
-    s = lambda *v: tuple(round(x * k) for x in v)  # noqa: E731
-    d.ellipse(s(cx - r, cy - r, cx + r, cy + r), fill=fur, outline=dark, width=k)
-    d.ellipse(s(cx + r * .05, cy + r * .1, cx + r * 1.0, cy + r * .9), fill=light)  # muzzle
-    if happy:
-        d.arc(s(cx + r * .18, cy - r * .3, cx + r * .55, cy + r * .1), 200, 340, fill="#1b1530", width=2 * k)
-    else:
-        d.ellipse(s(cx + r * .2, cy - r * .35, cx + r * .5, cy + r * .15), fill="#1b1530")  # eye
-        d.ellipse(s(cx + r * .27, cy - r * .3, cx + r * .38, cy - r * .17), fill="#ffffff")
-    d.polygon([s(cx + r * .85, cy + r * .2), s(cx + r * 1.05, cy + r * .2), s(cx + r * .95, cy + r * .38)],
-              fill=PINK_NOSE)
-    d.ellipse(s(cx - r * .15, cy + r * .2, cx + r * .2, cy + r * .5), fill="#ff9bbd")  # blush
-    for dy in (.35, .55):
-        d.line([s(cx + r * .7, cy + r * dy), s(cx + r * 1.45, cy + r * (dy - .12))], fill=dark, width=k)
-    if hat:
-        d.chord(s(cx - r * 1.0, cy - r * 1.25, cx + r * .9, cy + r * .45), 180, 360, fill=HAT, outline=HAT_DARK,
-                width=k)
-        d.rounded_rectangle(s(cx - r * 1.15, cy - r * .45, cx + r * 1.2, cy - r * .2), radius=k * 2, fill=HAT,
-                            outline=HAT_DARK, width=k)
-        d.rectangle(s(cx - r * .12, cy - r * 1.2, cx + r * .1, cy - r * .5), fill=HAT_DARK)
-    top = cy - (r * .75 if hat else r * .55)
-    for ear in (((cx - r * 1.0, top + r * .2), (cx - r * .95, top - r * .75), (cx - r * .4, top - r * .05)),
-                ((cx + r * .3, top - r * .05), (cx + r * .85, top - r * .75), (cx + r * .9, top + r * .2))):
-        d.polygon([s(*pt) for pt in ear], fill=fur, outline=dark, width=k)
-        mid = [(ear[0][0] + ear[2][0]) / 2, ear[0][1] - r * .02]
-        d.polygon([s(*pt) for pt in (((ear[0][0] + mid[0]) / 2, mid[1]), (ear[1][0], ear[1][1] + r * .35),
-                                     ((ear[2][0] + mid[0]) / 2, mid[1]))], fill="#ff9bbd")
-
-
-def cat_pil(fur_name: str, pose: str, frame: int, brick: str | None = None, px: int = 46):
-    """A small cartoon cat in a hard hat, looking right.
-    pose: walk (frame 0/1 = legs) · hammer (frame 0 = up, 1 = hit) · cheer (paws up)."""
-    if Image is None:
-        return None
-    fur, dark, light = CAT_FURS[fur_name]
-    k, W, H = 4, 64, 56
-    im = Image.new("RGBA", (W * k, H * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    s = lambda *v: tuple(round(x * k) for x in v)  # noqa: E731
-    if pose in ("walk", "cheer"):
-        d.line([s(14, 36), s(7, 30), s(5, 21), s(9, 14)], fill=dark, width=8 * k, joint="curve")  # tail
-        d.line([s(14, 36), s(7, 30), s(5, 21), s(9, 14)], fill=fur, width=5 * k, joint="curve")
-        sw = (3 if frame else -3) if pose == "walk" else 0
-        for i, x in enumerate((17, 24, 34, 41)):
-            off = sw if i % 2 == 0 else -sw
-            d.rounded_rectangle(s(x + off - 2.5, 38, x + off + 2.5, 50), radius=2 * k, fill=fur, outline=dark,
-                                width=k)
-        d.ellipse(s(12, 26, 46, 44), fill=fur, outline=dark, width=k)  # body
-        d.ellipse(s(20, 34, 40, 44), fill=light)
-        for x in (22, 28, 34):  # stripes
-            d.arc(s(x - 4, 25, x + 4, 33), 200, 340, fill=dark, width=2 * k)
-        if brick:  # a brick on its back, the colour of the window theme
-            d.rounded_rectangle(s(17, 14, 37, 25), radius=2 * k, fill=brick, outline=_mix(brick, "#000000", .35),
-                                width=k)
-            d.line([s(19, 17), s(35, 17)], fill=_mix(brick, "#ffffff", .45), width=k)
-        _cat_head(d, 47, 24, 11, fur, dark, light, k, happy=pose == "cheer")
-    else:  # sitting and hammering
-        d.line([s(22, 52), s(10, 52), s(5, 45), s(8, 39)], fill=dark, width=8 * k, joint="curve")
-        d.line([s(22, 52), s(10, 52), s(5, 45), s(8, 39)], fill=fur, width=5 * k, joint="curve")
-        d.ellipse(s(13, 24, 41, 54), fill=fur, outline=dark, width=k)
-        d.ellipse(s(21, 32, 39, 53), fill=light)
-        for x in (31, 37):
-            d.rounded_rectangle(s(x - 3, 47, x + 3, 54), radius=2 * k, fill=fur, outline=dark, width=k)
-        a = math.radians(-70 if frame == 0 else 25)
-        sx, sy = 36, 33
-        hx, hy = sx + 11 * math.cos(a), sy + 11 * math.sin(a)
-        ex, ey = hx + 13 * math.cos(a), hy + 13 * math.sin(a)
-        d.line([s(hx, hy), s(ex, ey)], fill="#8b5a2b", width=3 * k)  # handle
-        px_, py_ = -math.sin(a), math.cos(a)
-        d.polygon([s(ex + px_ * 6 - math.cos(a) * 3, ey + py_ * 6 - math.sin(a) * 3),
-                   s(ex + px_ * 6 + math.cos(a) * 3, ey + py_ * 6 + math.sin(a) * 3),
-                   s(ex - px_ * 6 + math.cos(a) * 3, ey - py_ * 6 + math.sin(a) * 3),
-                   s(ex - px_ * 6 - math.cos(a) * 3, ey - py_ * 6 - math.sin(a) * 3)],
-                  fill="#9aa3b5", outline="#4b5263")
-        d.line([s(sx, sy), s(hx, hy)], fill=dark, width=7 * k)  # arm
-        d.line([s(sx, sy), s(hx, hy)], fill=fur, width=5 * k)
-        d.ellipse(s(hx - 3.5, hy - 3.5, hx + 3.5, hy + 3.5), fill=fur, outline=dark, width=k)
-        _cat_head(d, 28, 20, 11, fur, dark, light, k)
-    im = im.crop(im.getbbox())
-    scale = px / (H * k)
-    return im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
-
-
-def cat_image(fur: str, pose: str, frame: int, brick: str | None = None, px: int = 46, flip: bool = False):
-    key = ("cat", fur, pose, frame, brick, px, flip)
-    if key not in _IMG_CACHE:
-        im = cat_pil(fur, pose, frame, brick, px)
-        if im is not None and flip:
-            im = im.transpose(Image.FLIP_LEFT_RIGHT)
-        _IMG_CACHE[key] = ImageTk.PhotoImage(im) if im is not None else None
-    return _IMG_CACHE[key]
-
-
 # ───────────────────────── build animation ─────────────────────────
 def canvas_round(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
     """Rounded rectangle on a canvas (a smooth polygon)."""
@@ -1427,37 +1322,44 @@ class BuildShow(tk.Canvas):
                                  text=self.fit(text, self.f_row, cx2 - x - 64))
             if new and not died and i == focus:
                 newest_y = y + rh / 2
-        if newest_y is not None and a.phase in ("build", "done"):
-            hit = int(now / 0.2) % 2 if a.phase == "build" else 0
-            pose = "hammer" if a.phase == "build" else "cheer"
-            bounce = abs(math.sin(now * 6)) * 8 if a.phase == "done" else 0
-            img = cat_image("grey", pose, hit, px=40, flip=True)
-            if img:
-                self.create_image(cx2 - 4, newest_y + 6 - bounce, image=img, anchor="se")
-            if hit:  # sparks where the hammer hits
-                sx, sy = cx2 - 39, newest_y + 3
-                for k in range(4):
-                    ang = now * 9 + k * 1.57
-                    self.create_line(sx, sy, sx + 7 * math.cos(ang), sy + 7 * math.sin(ang), fill=HAT, width=2)
+        if newest_y is not None and a.phase == "build":  # neon sparks where the newest channel is born
+            sx, sy = cx2 - 12, newest_y
+            pulse = (now * 2.2) % 1
+            r = 4 + 10 * pulse
+            self.create_oval(sx - r, sy - r, sx + r, sy + r, outline=_mix(SIDE, LINK, 1 - pulse), width=2)
+            d = 4 + 1.2 * math.sin(now * 9)
+            self.create_polygon(sx, sy - d, sx + d, sy, sx, sy + d, sx - d, sy, fill=_mix(LINK, "#ffffff", .4),
+                                outline=LINK)
+            for k in range(6):
+                ang = now * 4 + k * 1.047
+                r1, r2 = 7 + 3 * math.sin(now * 11 + k), 12 + 4 * math.sin(now * 11 + k)
+                self.create_line(sx + r1 * math.cos(ang), sy + r1 * math.sin(ang), sx + r2 * math.cos(ang),
+                                 sy + r2 * math.sin(ang), fill=(PINK, LINK, ACCENT)[k % 3], width=2)
 
     def draw_walker(self, x1, x2, floor, now):
-        """A ginger cat walks back and forth under the channels, carrying bricks (jumps for joy when done)."""
+        """A neon line under the channels: a glowing comet with a trail runs along it while the bot builds
+        (the whole line lights up when the server is ready)."""
         a = self.a
-        self.create_line(x1, floor + 1, x2, floor + 1, fill=_mix(SIDE, FG, 0.08), dash=(4, 3))
-        span = max(1.0, x2 - x1 - 40)
-        pos = (now * 38) % (2 * span)
-        right = pos < span
-        x = x1 + 20 + (pos if right else 2 * span - pos)
         if a.phase == "done":
-            img = cat_image("ginger", "cheer", 0, px=40, flip=False)
-            y = floor - abs(math.sin(now * 5)) * 12
-            x = (x1 + x2) / 2
-        else:
-            brick = ACCENT if a.phase == "build" else None
-            img = cat_image("ginger", "walk", int(now / 0.16) % 2, brick, px=40, flip=not right)
-            y = floor - abs(math.sin(now * 12.5)) * 1.5
-        if img:
-            self.create_image(x, y, image=img, anchor="s")
+            glow = 0.55 + 0.45 * math.sin(now * 4)
+            self.create_line(x1, floor + 1, x2, floor + 1, fill=_mix(SIDE, PINK, 0.25 * glow), width=6)
+            self.create_line(x1, floor + 1, x2, floor + 1, fill=_mix(ACCENT, PINK, glow), width=2)
+            return
+        self.create_line(x1, floor + 1, x2, floor + 1, fill=_mix(SIDE, FG, 0.08), dash=(4, 3))
+        if a.phase != "build":
+            return
+        span = max(1.0, x2 - x1)
+        head = x1 + (now * 0.45 % 1) * span
+        for k in range(24):  # the trail fades out behind the head
+            t = k / 24
+            tx = head - t * 90
+            if tx < x1:
+                break
+            self.create_line(tx, floor + 1, tx - 4, floor + 1, width=3 if k < 8 else 2,
+                             fill=_mix(_mix(PINK, ACCENT, t), SIDE, t ** 0.8))
+        self.create_oval(head - 7, floor - 6, head + 7, floor + 8, fill=_mix(SIDE, PINK, 0.35), outline="")
+        self.create_oval(head - 3.5, floor - 2.5, head + 3.5, floor + 4.5, fill=_mix(PINK, "#ffffff", 0.6),
+                         outline="")
 
     # ── right: what is happening ──
     def draw_side(self, x1, y1, x2, y2, now, t):
@@ -1509,12 +1411,12 @@ class BuildShow(tk.Canvas):
             if a.phase != "online":
                 self.create_text(x2, by + bh + 12, anchor="e", fill=MUTED, font=self.f_small,
                                  text=f"{round(p * 100)}%")
-            if a.phase in ("build", "done"):  # a black cat pushes the end of the bar forward
-                done = a.phase == "done"
-                img = cat_image("white", "cheer" if done else "walk", int(now / 0.18) % 2, px=28)
-                if img:
-                    hop = abs(math.sin(now * 5)) * 7 if done else abs(math.sin(now * 11)) * 1.2
-                    self.create_image(min(x1 + fw, x2 - 8) - 2, by + 3 - hop, image=img, anchor="se")
+            if a.phase == "build":  # a glowing head at the end of the bar
+                hx, hy = min(x1 + fw, x2) - 3, by + bh / 2
+                r = 9 + 2 * math.sin(now * 6)
+                self.create_oval(hx - r, hy - r, hx + r, hy + r, fill="", outline=_mix(SIDE, PINK, 0.45), width=2)
+                self.create_oval(hx - 4.5, hy - 4.5, hx + 4.5, hy + 4.5, fill=_mix(PINK, "#ffffff", 0.65),
+                                 outline=PINK)
         # the steps checklist
         if a.steps and a.phase in ("build", "done", "fail"):
             yy = by + bh + 14

@@ -26,7 +26,7 @@
 </tr>
 </table>
 
-<p align="center"><img src="assets/preview_build.gif" alt="The app builds the server live" width="100%"><br><sub><b>🏗️ Watch your server being built — live, in the app window.</b> Old channels go, new categories, channels and roles appear the moment the bot creates them in Discord. Builder cats included 🐱</sub></p>
+<p align="center"><img src="assets/preview_build.gif" alt="The app builds the server live" width="100%"><br><sub><b>🏗️ Watch your server being built — live, in the app window.</b> Old channels go, new categories, channels and roles appear the moment the bot creates them in Discord. Neon effects included ✨</sub></p>
 
 ---
 
@@ -122,8 +122,8 @@ Press **Start** and watch your **real server** grow in the app: every channel an
 </td>
 <td valign="top">
 
-### 🐱 Builder cats
-Little cats in hard hats carry bricks, hammer new channels into place and push the progress bar. Confetti when it's done 🎉
+### ✨ Neon build effects
+Neon sparks light up every new channel, a glowing comet runs under the list and pushes the progress bar. Confetti when it's done 🎉
 
 </td>
 <td valign="top">
@@ -143,7 +143,7 @@ Pages slide, buttons glow on hover, messages slide in, the window fades smoothly
   - first «Connecting to Discord…», then **your real server**: the channels that are on it now;
   - old channels the bot deletes turn red and disappear, and every new category, channel and role shows up **the moment the bot creates it in Discord** — the list scrolls to follow the bot, the new name and icon appear too;
   - next to it: a neon progress bar, the steps with ticks, the roles as coloured pills and real counters of what was made;
-  - 🐱 **builder cats** in hard hats do the work: a ginger one carries bricks, a grey one hammers every new channel into place, a white one pushes the progress bar — when the server is ready they jump for joy and confetti flies 🎉;
+  - ✨ **neon effects** in the style of the app: sparks light up every new channel, a glowing comet runs under the list, a glowing head leads the progress bar — when the server is ready the line lights up and confetti flies 🎉;
   - if the build stops, the card says so and points to the log. It is only in the app window (nothing is posted to Discord), follows the window theme and also plays for `/setup` in Discord while the app runs. Click the card to close it.
 - ✨ **The whole window is animated** — pages slide in from the side when you switch them (the title follows and the neon line under it sweeps in), the active menu item lights up softly, buttons fade on hover, messages slide up from the bottom, the window fades in when it opens and fades through a theme or language change, the status dot «breathes» while the bot starts and runs.
 - 🎨 The chosen window theme is now marked with a round ring (no more square frame around the colour dot).
